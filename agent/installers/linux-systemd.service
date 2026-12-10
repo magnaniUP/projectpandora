@@ -1,0 +1,16 @@
+[Unit]
+Description=Enterprise CMDB Endpoint Inventory Agent
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 /opt/ecmdb-agent/ecmdb_agent.py run
+Restart=always
+RestartSec=30
+User=root
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

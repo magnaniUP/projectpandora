@@ -1,0 +1,51 @@
+{
+  "agent_version": "1.0.0",
+  "built_at": "2026-12-08T14:15:38.085130+00:00",
+  "build_host_os": "Linux",
+  "artifacts": [
+    {
+      "id": "linux-deb",
+      "os": "linux",
+      "format": "deb",
+      "filename": "ecmdb-agent_1.0.0_all.deb",
+      "label": "Linux (.deb — Debian / Ubuntu / Mint)",
+      "size_bytes": 10968,
+      "sha256": "415b157d4c67e5caa6d067d1adff0f14d313f61bd1690bd0763172b4e7f90cdf",
+      "tested_in_env": true,
+      "notes": "Pacote Debian real gerado via dpkg-deb; instala em /opt/ecmdb-agent, comando ecmdb-agent e serviço systemd."
+    },
+    {
+      "id": "linux-tar",
+      "os": "linux",
+      "format": "tar.gz",
+      "filename": "ecmdb-agent-linux-1.0.0.tar.gz",
+      "label": "Linux Portátil (.tar.gz + install.sh)",
+      "size_bytes": 11565,
+      "sha256": "6c9cebbfc2672876692be7fe1f143a96c8481fc43aa108c82ff50d5e6fad85da",
+      "tested_in_env": true,
+      "notes": "Pacote portátil com install.sh, uninstall.sh e serviço systemd."
+    },
+    {
+      "id": "windows-zip",
+      "os": "windows",
+      "format": "zip",
+      "filename": "ecmdb-agent-windows-1.0.0.zip",
+      "label": "Windows (.zip — PowerShell + Agendamento SYSTEM)",
+      "size_bytes": 14997,
+      "sha256": "0200219ec3a085d4f96a6c57388111c7a5c6f7694e5949968200d3928d7e8be0",
+      "tested_in_env": false,
+      "notes": "Pacote instalável com install.ps1, uninstall.ps1 e tarefa SYSTEM (requer Python 3.12+ e validação em host Windows; .exe/.msi requer pipeline Windows com PyInstaller/WiX)."
+    },
+    {
+      "id": "macos-tar",
+      "os": "macos",
+      "format": "tar.gz",
+      "filename": "ecmdb-agent-macos-1.0.0.tar.gz",
+      "label": "macOS (.tar.gz + LaunchDaemon)",
+      "size_bytes": 11675,
+      "sha256": "143a0b4040abac7abc81b8f71d83b0497d8b8ff6d13aca5f61d7610262343b92",
+      "tested_in_env": false,
+      "notes": "Pacote com install.sh, uninstall.sh e com.enterprisecmdb.agent.plist (requer validação em host macOS; .pkg requer pkgbuild no macOS)."
+    }
+  ]
+}
