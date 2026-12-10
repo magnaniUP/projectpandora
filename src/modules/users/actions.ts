@@ -6,6 +6,7 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getAuthenticatedContext } from "@/lib/auth/session";
 import { canManageTargetRole, hasPermission } from "@/lib/permissions";
 import { recordAuditLog } from "@/lib/audit";
+import { tryGetPublicAppUrl } from "@/lib/env";
 import { OrganizationRole } from "@/types/database";
 
 const INVITE_TTL_DAYS = 7;
@@ -145,9 +146,13 @@ export async function createInvitationAction(input: {
   });
 
   revalidatePath("/users");
+  const invitePath = `/invite/accept?token=${rawToken}`;
+  const appUrl = tryGetPublicAppUrl();
   return {
     ok: true as const,
-    invitePath: `/invite/accept?token=${rawToken}`,
+    invitePath,
+    inviteUrl: appUrl.ok ? `${appUrl.url}${invitePath}` : null,
+    urlConfigError: appUrl.ok ? null : appUrl.error,
   };
 }
 
@@ -217,9 +222,13 @@ export async function resendInvitationAction(invitationId: string) {
   });
 
   revalidatePath("/users");
+  const invitePath = `/invite/accept?token=${rawToken}`;
+  const appUrl = tryGetPublicAppUrl();
   return {
     ok: true as const,
-    invitePath: `/invite/accept?token=${rawToken}`,
+    invitePath,
+    inviteUrl: appUrl.ok ? `${appUrl.url}${invitePath}` : null,
+    urlConfigError: appUrl.ok ? null : appUrl.error,
   };
 }
 

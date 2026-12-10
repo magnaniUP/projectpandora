@@ -30,7 +30,10 @@ Artefatos gerados em `agent/dist/`:
 # Testar coleta local sem enviar
 python3 agent/ecmdb_agent.py collect-once --dry-run
 
-# Ativar em um servidor Enterprise CMDB
+# Ativar em produção (Vercel)
+python3 agent/ecmdb_agent.py activate --server https://projectpandora.vercel.app --token <TOKEN>
+
+# Ativar em servidor local de desenvolvimento
 python3 agent/ecmdb_agent.py activate --server http://localhost:3000 --token <TOKEN>
 
 # Coletar e enviar uma vez (usa fila offline se o servidor estiver inacessível)

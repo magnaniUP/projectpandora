@@ -9,6 +9,7 @@ import {
 import { getAuthenticatedContext } from "@/lib/auth/session";
 import { hasPermission } from "@/lib/permissions";
 import { recordAuditLog } from "@/lib/audit";
+import { tryGetPublicAppUrl } from "@/lib/env";
 import { OrganizationStatus } from "@/types/database";
 
 export interface OrganizationFormPayload {
@@ -129,10 +130,14 @@ export async function createOrganizationAction(payload: OrganizationFormPayload)
 
     revalidatePath("/organizations");
     revalidatePath("/", "layout");
+    const invitePath = `/invite/accept?token=${rawToken}`;
+    const appUrl = tryGetPublicAppUrl();
     return {
       ok: true as const,
       organizationId: createdOrg.id,
-      ownerInvitePath: `/invite/accept?token=${rawToken}`,
+      ownerInvitePath: invitePath,
+      ownerInviteUrl: appUrl.ok ? `${appUrl.url}${invitePath}` : null,
+      urlConfigError: appUrl.ok ? null : appUrl.error,
     };
   }
 

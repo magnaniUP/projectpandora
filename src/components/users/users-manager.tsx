@@ -3,6 +3,7 @@
 import { useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { tryGetPublicAppUrl } from "@/lib/env";
 import {
   ArrowUpDown,
   Ban,
@@ -208,10 +209,18 @@ export function UsersManager({
         return;
       }
 
+      const resolvedUrl = tryGetPublicAppUrl();
       const fullUrl =
-        typeof window !== "undefined"
-          ? `${window.location.origin}${res.invitePath}`
-          : res.invitePath;
+        res.inviteUrl ||
+        (resolvedUrl.ok ? `${resolvedUrl.url}${res.invitePath}` : null);
+
+      if (!fullUrl) {
+        setInviteError(
+          res.urlConfigError ||
+            (!resolvedUrl.ok ? resolvedUrl.error : "URL pública da aplicação não configurada.")
+        );
+        return;
+      }
 
       setInviteOpen(false);
       setGeneratedInviteLink(fullUrl);
@@ -233,10 +242,20 @@ export function UsersManager({
         return;
       }
 
+      const resolvedUrl = tryGetPublicAppUrl();
       const fullUrl =
-        typeof window !== "undefined"
-          ? `${window.location.origin}${res.invitePath}`
-          : res.invitePath;
+        res.inviteUrl ||
+        (resolvedUrl.ok ? `${resolvedUrl.url}${res.invitePath}` : null);
+
+      if (!fullUrl) {
+        setFeedback({
+          variant: "error",
+          message:
+            res.urlConfigError ||
+            (!resolvedUrl.ok ? resolvedUrl.error : "URL pública da aplicação não configurada."),
+        });
+        return;
+      }
 
       setGeneratedInviteLink(fullUrl);
       setCopiedLink(false);

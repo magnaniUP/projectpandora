@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, Loader2, Mail, Send } from "lucide-react";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
+import { tryGetPublicAppUrl } from "@/lib/env";
 import { Button } from "@/components/ui/button";
 import { FeedbackBanner } from "@/components/shared/feedback-banner";
 
@@ -25,8 +26,13 @@ export default function ForgotPasswordPage() {
 
     setLoading(true);
     try {
+      const appUrl = tryGetPublicAppUrl();
+      if (!appUrl.ok) {
+        setErrorMessage(appUrl.error);
+        return;
+      }
       const supabase = createSupabaseBrowserClient();
-      const redirectTo = `${window.location.origin}/auth/callback?next=/reset-password`;
+      const redirectTo = `${appUrl.url}/auth/callback?next=/reset-password`;
 
       const { error } = await supabase.auth.resetPasswordForEmail(trimmedEmail, {
         redirectTo,

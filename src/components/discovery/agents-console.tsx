@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import { tryGetPublicAppUrl } from "@/lib/env";
 import {
   CheckCircle2,
   Copy,
@@ -106,8 +107,12 @@ export function AgentsConsole({
     (a) => a.effectiveStatus === "revoked" || a.effectiveStatus === "disabled"
   ).length;
 
-  const origin =
-    typeof window !== "undefined" ? window.location.origin : "http://localhost:3000";
+  const resolvedAppUrl = tryGetPublicAppUrl();
+  const origin = resolvedAppUrl.ok
+    ? resolvedAppUrl.url
+    : typeof window !== "undefined"
+      ? window.location.origin
+      : "";
 
   function handleGenerateToken(e: React.FormEvent) {
     e.preventDefault();

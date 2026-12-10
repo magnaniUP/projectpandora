@@ -58,6 +58,82 @@ export interface EnvValidationResult {
   missingServerKeys: string[];
 }
 
+export function normalizeAppUrl(rawUrl: string): string {
+  const trimmed = rawUrl.trim().replace(/\/+$/, "");
+  const parsed = new URL(trimmed);
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    throw new Error("NEXT_PUBLIC_APP_URL deve utilizar protocolo http:// ou https://.");
+  }
+  return `${parsed.protocol}//${parsed.host}`;
+}
+
+function isLocalHostname(urlStr: string): boolean {
+  try {
+    const host = new URL(urlStr).hostname.toLowerCase();
+    return host === "localhost" || host === "127.0.0.1" || host === "::1";
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Resolve a URL pública da aplicação de forma centralizada para servidor e navegador.
+ * Em produção (NODE_ENV === "production"), exige NEXT_PUBLIC_APP_URL válida e proíbe localhost.
+ */
+export function tryGetPublicAppUrl():
+  | { ok: true; url: string }
+  | { ok: false; error: string } {
+  const isProd = process.env.NODE_ENV === "production";
+  const configured = env.appUrl;
+
+  if (configured) {
+    try {
+      const normalized = normalizeAppUrl(configured);
+      if (isProd && isLocalHostname(normalized)) {
+        return {
+          ok: false,
+          error:
+            "Configuração inválida: NEXT_PUBLIC_APP_URL não pode apontar para localhost em produção.",
+        };
+      }
+      return { ok: true, url: normalized };
+    } catch {
+      return {
+        ok: false,
+        error: "Configuração inválida: NEXT_PUBLIC_APP_URL deve ser uma URL HTTP/HTTPS válida.",
+      };
+    }
+  }
+
+  if (isProd) {
+    return {
+      ok: false,
+      error:
+        "NEXT_PUBLIC_APP_URL não configurada no ambiente de produção (ex.: https://projectpandora.vercel.app).",
+    };
+  }
+
+  if (typeof window !== "undefined" && window.location?.origin) {
+    return { ok: true, url: normalizeAppUrl(window.location.origin) };
+  }
+
+  return { ok: true, url: "http://localhost:3000" };
+}
+
+export function getPublicAppUrl(): string {
+  const res = tryGetPublicAppUrl();
+  if (!res.ok) {
+    throw new Error(res.error);
+  }
+  return res.url;
+}
+
+export function buildAppUrl(path: string): string {
+  const base = getPublicAppUrl();
+  const cleanPath = path.startsWith("/") ? path : `/${path}`;
+  return `${base}${cleanPath}`;
+}
+
 /**
  * Valida quais variáveis futuras ainda não foram preenchidas.
  * Não bloqueia a execução enquanto as integrações não estiverem ativas.

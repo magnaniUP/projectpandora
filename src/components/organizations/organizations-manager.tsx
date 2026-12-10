@@ -3,6 +3,7 @@
 import { useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { tryGetPublicAppUrl } from "@/lib/env";
 import {
   ArrowUpDown,
   Building2,
@@ -184,10 +185,26 @@ export function OrganizationsManager({
         "ownerInvitePath" in result &&
         typeof result.ownerInvitePath === "string"
       ) {
+        const resolvedUrl = tryGetPublicAppUrl();
         const fullUrl =
-          typeof window !== "undefined"
-            ? `${window.location.origin}${result.ownerInvitePath}`
-            : result.ownerInvitePath;
+          ("ownerInviteUrl" in result && typeof result.ownerInviteUrl === "string"
+            ? result.ownerInviteUrl
+            : null) ||
+          (resolvedUrl.ok
+            ? `${resolvedUrl.url}${result.ownerInvitePath}`
+            : null);
+
+        if (!fullUrl) {
+          setFeedback({
+            variant: "error",
+            message:
+              ("urlConfigError" in result && typeof result.urlConfigError === "string"
+                ? result.urlConfigError
+                : null) ||
+              (!resolvedUrl.ok ? resolvedUrl.error : "URL pública da aplicação não configurada."),
+          });
+          return;
+        }
         setOwnerInviteLink(fullUrl);
         setCopiedOwnerLink(false);
         setFeedback({

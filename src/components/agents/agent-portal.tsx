@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import { tryGetPublicAppUrl } from "@/lib/env";
 import {
   Activity,
   AlertTriangle,
@@ -138,8 +139,12 @@ export function AgentPortal({
   const [collectNet, setCollectNet] = useState(true);
   const [collectSw, setCollectSw] = useState(true);
 
-  const origin =
-    typeof window !== "undefined" ? window.location.origin : "http://localhost:3000";
+  const resolvedAppUrl = tryGetPublicAppUrl();
+  const origin = resolvedAppUrl.ok
+    ? resolvedAppUrl.url
+    : typeof window !== "undefined"
+      ? window.location.origin
+      : "";
 
   const connectedCount = agents.filter((a) => a.effectiveStatus === "connected").length;
   const offlineCount = agents.filter(
