@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { tryGetPublicAppUrl } from "@/lib/env";
 import {
+  AlertTriangle,
   ArrowUpDown,
   Ban,
   Check,
@@ -836,6 +837,26 @@ export function UsersManager({
                     </option>
                   ))}
                 </select>
+                {inviteRole === "owner" && (
+                  <div className="mt-2 flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+                    <span>
+                      <strong>Atenção Multi-Tenant:</strong> Convidar um{" "}
+                      <strong>Proprietário</strong> por aqui adiciona um
+                      co-proprietário à <strong>mesma organização</strong>{" "}
+                      selecionada (compartilhando todos os dados dela). Para
+                      criar uma nova empresa isolada com seu próprio
+                      proprietário, utilize{" "}
+                      <Link
+                        href="/organizations"
+                        className="font-semibold underline hover:text-amber-950"
+                      >
+                        Organizações → Nova Organização
+                      </Link>
+                      .
+                    </span>
+                  </div>
+                )}
               </div>
 
               <div className="flex items-center justify-end gap-2.5 border-t border-[#E3EAF2] pt-4">
