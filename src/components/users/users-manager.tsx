@@ -837,16 +837,16 @@ export function UsersManager({
                     </option>
                   ))}
                 </select>
-                {inviteRole === "owner" && (
+                {(inviteRole === "owner" || inviteRole === "admin") && (
                   <div className="mt-2 flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
                     <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
                     <span>
                       <strong>Atenção Multi-Tenant:</strong> Convidar um{" "}
-                      <strong>Proprietário</strong> por aqui adiciona um
-                      co-proprietário à <strong>mesma organização</strong>{" "}
-                      selecionada (compartilhando todos os dados dela). Para
-                      criar uma nova empresa isolada com seu próprio
-                      proprietário, utilize{" "}
+                      <strong>{ROLE_LABELS[inviteRole]}</strong> por aqui
+                      adiciona o usuário dentro da{" "}
+                      <strong>mesma organização</strong> selecionada
+                      (compartilhando todos os dados dela). Para criar uma nova
+                      empresa isolada com seu próprio proprietário, utilize{" "}
                       <Link
                         href="/organizations"
                         className="font-semibold underline hover:text-amber-950"
