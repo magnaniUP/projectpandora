@@ -1,6 +1,6 @@
 {
   "agent_version": "1.0.0",
-  "built_at": "2026-12-08T14:15:38.085130+00:00",
+  "built_at": "2026-12-15T15:50:09.906934+00:00",
   "build_host_os": "Linux",
   "artifacts": [
     {
@@ -9,8 +9,8 @@
       "format": "deb",
       "filename": "ecmdb-agent_1.0.0_all.deb",
       "label": "Linux (.deb — Debian / Ubuntu / Mint)",
-      "size_bytes": 10968,
-      "sha256": "415b157d4c67e5caa6d067d1adff0f14d313f61bd1690bd0763172b4e7f90cdf",
+      "size_bytes": 11022,
+      "sha256": "7ccc256b99acd0f51d2344fa26b555fc6790f3ab580a5e91a56c9c902b559758",
       "tested_in_env": true,
       "notes": "Pacote Debian real gerado via dpkg-deb; instala em /opt/ecmdb-agent, comando ecmdb-agent e serviço systemd."
     },
@@ -20,8 +20,8 @@
       "format": "tar.gz",
       "filename": "ecmdb-agent-linux-1.0.0.tar.gz",
       "label": "Linux Portátil (.tar.gz + install.sh)",
-      "size_bytes": 11565,
-      "sha256": "6c9cebbfc2672876692be7fe1f143a96c8481fc43aa108c82ff50d5e6fad85da",
+      "size_bytes": 11628,
+      "sha256": "135c4bf812bcf34cc9b16c2434a30b44dc00f0de2e8ca9b90feac48573338877",
       "tested_in_env": true,
       "notes": "Pacote portátil com install.sh, uninstall.sh e serviço systemd."
     },
@@ -31,10 +31,10 @@
       "format": "zip",
       "filename": "ecmdb-agent-windows-1.0.0.zip",
       "label": "Windows (.zip — PowerShell + Agendamento SYSTEM)",
-      "size_bytes": 14997,
-      "sha256": "0200219ec3a085d4f96a6c57388111c7a5c6f7694e5949968200d3928d7e8be0",
+      "size_bytes": 16438,
+      "sha256": "122842a58887acb7860fb02558c6630d230fb6a9b2e9223d1d7377d7e06c7a71",
       "tested_in_env": false,
-      "notes": "Pacote instalável com install.ps1, uninstall.ps1 e tarefa SYSTEM (requer Python 3.12+ e validação em host Windows; .exe/.msi requer pipeline Windows com PyInstaller/WiX)."
+      "notes": "Pacote instalável com install-wizard.bat, install.ps1, uninstall.ps1 e tarefa SYSTEM. Detecta Python automaticamente ou provisiona runtime portátil oficial sem exigir Python no PATH."
     },
     {
       "id": "macos-tar",
@@ -42,8 +42,8 @@
       "format": "tar.gz",
       "filename": "ecmdb-agent-macos-1.0.0.tar.gz",
       "label": "macOS (.tar.gz + LaunchDaemon)",
-      "size_bytes": 11675,
-      "sha256": "143a0b4040abac7abc81b8f71d83b0497d8b8ff6d13aca5f61d7610262343b92",
+      "size_bytes": 11744,
+      "sha256": "c852ba1678302bba160a92225acaaf870db629b5e46b2e13d340e1119215ff67",
       "tested_in_env": false,
       "notes": "Pacote com install.sh, uninstall.sh e com.enterprisecmdb.agent.plist (requer validação em host macOS; .pkg requer pkgbuild no macOS)."
     }

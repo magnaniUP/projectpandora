@@ -245,7 +245,7 @@ def build_windows_zip(dist_dir: Path) -> Dict[str, Any]:
         "size_bytes": out_path.stat().st_size,
         "sha256": sha256_file(out_path),
         "tested_in_env": False,
-        "notes": "Pacote instalável com install.ps1, uninstall.ps1 e tarefa SYSTEM (requer Python 3.12+ e validação em host Windows; .exe/.msi requer pipeline Windows com PyInstaller/WiX).",
+        "notes": "Pacote instalável com install-wizard.bat, install.ps1, uninstall.ps1 e tarefa SYSTEM. Detecta Python automaticamente ou provisiona runtime portátil oficial sem exigir Python no PATH.",
     }
 
 

@@ -509,13 +509,23 @@ export function AgentPortal({
                 </div>
               )}
 
+              <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-xs text-emerald-900">
+                <div className="font-semibold flex items-center gap-1.5">
+                  <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                  Windows: Sem necessidade de Python pré-instalado ou no PATH
+                </div>
+                <p className="mt-1 text-emerald-800">
+                  Extraia o arquivo <code>.zip</code> e execute <code>install-wizard.bat</code> (ou <code>install.ps1</code> como Administrador). O instalador localiza automaticamente o Python existente no computador ou baixa o runtime portátil oficial em <code>C:\Program Files\EnterpriseCMDB\Agent\runtime</code>, sem alterar o <code>PATH</code> do sistema.
+                </p>
+              </div>
+
               <div className="rounded-xl border border-[#E3EAF2] bg-white p-4 text-xs text-[#607286]">
                 <div className="font-semibold text-[#263445] flex items-center gap-1.5">
                   <Terminal className="h-4 w-4 text-[#1976D2]" />
                   Nota sobre compilação nativa Windows (.exe / .msi) e macOS (.pkg)
                 </div>
                 <p className="mt-1">
-                  Neste servidor Linux foram gerados pacotes reais verificáveis: <code>.deb</code> (<code>dpkg-deb</code>), <code>.tar.gz</code> Linux, <code>.zip</code> Windows (<code>install.ps1</code> / <code>uninstall.ps1</code>) e <code>.tar.gz</code> macOS (<code>LaunchDaemon</code>). Binários <code>.exe</code>/<code>.msi</code> e <code>.pkg</code> assinados devem ser compilados em pipeline nativo Windows/macOS conforme documentado em <code>agent/README.md</code>.
+                  Neste servidor Linux foram gerados pacotes reais verificáveis: <code>.deb</code> (<code>dpkg-deb</code>), <code>.tar.gz</code> Linux, <code>.zip</code> Windows (<code>install-wizard.bat</code> / <code>install.ps1</code> / <code>uninstall.ps1</code>) e <code>.tar.gz</code> macOS (<code>LaunchDaemon</code>). Binários <code>.exe</code>/<code>.msi</code> e <code>.pkg</code> assinados devem ser compilados em pipeline nativo Windows/macOS conforme documentado em <code>agent/README.md</code>.
                 </p>
               </div>
             </div>
