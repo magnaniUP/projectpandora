@@ -22,6 +22,7 @@ if str(AGENT_DIR) not in sys.path:
     sys.path.insert(0, str(AGENT_DIR))
 
 from collectors.common import AGENT_VERSION, collect_inventory  # noqa: E402
+from collectors.network_scanner import execute_discovery_job  # noqa: E402
 from queue_store import OfflineQueueStore  # noqa: E402
 
 
@@ -263,12 +264,42 @@ def cmd_collect_once(args: argparse.Namespace, state_dir: Path, logger: logging.
     if ok:
         logger.info("Inventário enviado: %s", msg)
         print(f"[OK] Inventário enviado: {msg}")
+        run_pending_discovery_jobs(config, logger)
         return 0
 
     queued_total = queue.enqueue(payload)
     logger.warning("Falha no envio (%s). Enfileirado localmente (%s).", msg, queued_total)
     print(f"[AVISO] Falha no envio ({msg}). Enfileirado localmente ({queued_total} item(ns)).", file=sys.stderr)
     return 1
+
+
+def run_pending_discovery_jobs(config: Dict[str, Any], logger: logging.Logger) -> None:
+    server_url = (config.get("server_url") or "").rstrip("/")
+    if not server_url or not config.get("agent_token"):
+        return
+    try:
+        status, resp = http_json(
+            f"{server_url}/api/agents/discovery-jobs",
+            method="GET",
+            headers=signed_headers(config),
+        )
+        if status != 200 or not resp.get("ok"):
+            return
+        jobs = resp.get("jobs") or []
+        for job in jobs:
+            job_id = job.get("id")
+            if not job_id:
+                continue
+            logger.info("Executando Discovery Collector job %s (%s)", job.get("job_code"), job.get("method"))
+            devices, warnings = execute_discovery_job(job)
+            http_json(
+                f"{server_url}/api/agents/discovery-jobs/{job_id}/results",
+                method="POST",
+                payload={"devices": devices, "warnings": warnings},
+                headers=signed_headers(config),
+            )
+    except Exception as exc:
+        logger.warning("Falha ao processar jobs de Discovery: %s", exc)
 
 
 def cmd_run(state_dir: Path, logger: logging.Logger) -> int:

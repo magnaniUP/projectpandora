@@ -210,11 +210,78 @@ export async function runDiscoveryJobAction(input: {
   const title = input.title.trim() || `${methodMeta.label} (${jobCode})`;
   const startedAt = new Date().toISOString();
 
-  // Métodos sem infraestrutura/conector seguro não são simulados
+  // Métodos de rede/infraestrutura/conectores são despachados para um Endpoint Agent (Coletor) ativo da organização
   if (!methodMeta.supportedInCurrentEnv) {
+    const { data: activeCollectors } = await supabase
+      .from("endpoint_agents")
+      .select("id, agent_identifier, hostname")
+      .eq("organization_id", orgId)
+      .in("status", ["active", "connected"])
+      .limit(1);
+
+    if (activeCollectors && activeCollectors.length > 0) {
+      if (!scopeSummary) {
+        return {
+          ok: false as const,
+          error:
+            "Informe o escopo (IP, intervalo, sub-rede CIDR ou URL) para enfileirar a varredura ao Agente Coletor.",
+        };
+      }
+
+      const { data: queuedJob, error: queueErr } = await supabase
+        .from("discovery_jobs")
+        .insert({
+          organization_id: orgId,
+          configuration_id: input.configurationId ?? null,
+          job_code: jobCode,
+          title,
+          method,
+          connector_type: methodMeta.defaultConnector,
+          scope_summary: scopeSummary,
+          status: "pending",
+          execution_mode: "endpoint_agent",
+          triggered_by: ctx.user.id,
+        })
+        .select("id")
+        .single();
+
+      if (queueErr || !queuedJob) {
+        return {
+          ok: false as const,
+          error: queueErr?.message ?? "Erro ao enfileirar job para o Agente Coletor.",
+        };
+      }
+
+      await recordAuditLog({
+        organizationId: orgId,
+        userId: ctx.user.id,
+        action: "DISCOVERY_JOB_QUEUED_FOR_COLLECTOR",
+        entityType: "discovery_job",
+        entityId: queuedJob.id,
+        description: `Execução "${title}" (${jobCode}) enfileirada para coleta pelo Agente local.`,
+        metadata: {
+          method,
+          jobCode,
+          scopeSummary,
+          collectorAgent: activeCollectors[0].agent_identifier,
+        },
+      });
+
+      revalidatePath("/discovery");
+      return {
+        ok: true as const,
+        jobId: queuedJob.id,
+        jobCode,
+        queuedForCollector: true,
+        totalFound: 0,
+        newCount: 0,
+        matchedCount: 0,
+      };
+    }
+
     const reason =
       methodMeta.limitationReason ||
-      "Método preparado arquiteturalmente, porém sem conector/agente ativo neste ambiente.";
+      "Nenhum Agente Coletor ativo nesta organização. Instale e ative um Endpoint Agent na rede interna para executar esta varredura.";
 
     const { data: blockedJob } = await supabase
       .from("discovery_jobs")

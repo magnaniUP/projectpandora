@@ -178,8 +178,8 @@ export function DiscoveryConfigModal({
 
           {!selectedMeta.supportedInCurrentEnv && (
             <FeedbackBanner
-              variant="warning"
-              message={`Limitação de infraestrutura: ${selectedMeta.limitationReason}`}
+              variant="info"
+              message={`Execução via Agente Coletor: ${selectedMeta.limitationReason} Se houver um Endpoint Agent ativo na organização, a varredura será despachada automaticamente para a rede local.`}
             />
           )}
 
