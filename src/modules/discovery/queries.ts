@@ -1,5 +1,5 @@
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-import type { DiscoveryCredentialSummary, InfraConnectorType } from "./credentials";
+import type { DiscoveryCredentialSummary, InfraConnectorType } from "./credential-types";
 import {
   CiEnvironment,
   DiscoveryApprovalStatus,

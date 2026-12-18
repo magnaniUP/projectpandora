@@ -53,7 +53,7 @@ import {
   isInfraConnectorType,
   type DiscoveryCredentialSummary,
   type InfraConnectorType,
-} from "@/modules/discovery/credentials";
+} from "@/modules/discovery/credential-types";
 import { DiscoveryDashboard } from "./discovery-dashboard";
 import { DiscoveryConfigModal, RunDiscoveryModal } from "./discovery-modals";
 import { ConnectorCredentialModal } from "./connector-credential-modal";

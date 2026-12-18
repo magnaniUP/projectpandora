@@ -8,7 +8,7 @@ import { saveDiscoveryCredentialAction } from "@/modules/discovery/actions";
 import type {
   DiscoveryCredentialSummary,
   InfraConnectorType,
-} from "@/modules/discovery/credentials";
+} from "@/modules/discovery/credential-types";
 import { Button } from "@/components/ui/button";
 
 export function ConnectorCredentialModal({
