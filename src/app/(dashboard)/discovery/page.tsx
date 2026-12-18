@@ -45,6 +45,7 @@ export default async function DiscoveryPage() {
       findings={data.findings}
       itamCrossCheck={data.itamCrossCheck}
       metrics={data.metrics}
+      credentials={data.credentials}
       agents={agentData.agents}
       agentTokens={agentData.tokens}
       canManage={canManage}

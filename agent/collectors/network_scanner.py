@@ -11,6 +11,16 @@ import urllib.error
 import urllib.request
 from typing import Any, Dict, List, Optional, Tuple
 
+from collectors.protocol_collectors import (
+    collect_cloud_api,
+    collect_external_inventory_api,
+    collect_snmp,
+    collect_ssh,
+    collect_virtualization_api,
+    collect_winrm,
+    collect_wmi,
+)
+
 
 METHOD_PORTS: Dict[str, List[int]] = {
     "ip_address": [22, 80, 443, 445, 3389, 5985, 9100],
@@ -60,36 +70,16 @@ def _tlv(tag: int, payload: bytes) -> bytes:
     return bytes([tag, 0x80 | len(len_bytes)]) + len_bytes + payload
 
 
-def probe_snmp_v2c(ip: str, community: str = "public", timeout: float = 0.8) -> Dict[str, str]:
-    """Minimal pure-stdlib SNMPv2c GetRequest for sysDescr and sysName."""
-    result: Dict[str, str] = {}
-    oids = {
-        "sysDescr": "1.3.6.1.2.1.1.1.0",
-        "sysName": "1.3.6.1.2.1.1.5.0",
-    }
-    varbinds = b"".join(_tlv(0x30, _encode_oid(oid) + b"\x05\x00") for oid in oids.values())
-    pdu = _tlv(
-        0xA0,
-        _tlv(0x02, b"\x01") + _tlv(0x02, b"\x00") + _tlv(0x02, b"\x00") + _tlv(0x30, varbinds),
-    )
-    pkt = _tlv(0x30, _tlv(0x02, b"\x01") + _tlv(0x04, community.encode("ascii", "ignore")) + pdu)
-
-    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-    sock.settimeout(timeout)
-    try:
-        sock.sendto(pkt, (ip, 161))
-        data, _ = sock.recvfrom(4096)
-        strings = re.findall(rb"[\x20-\x7e]{3,200}", data)
-        cleaned = [s.decode("ascii", "ignore").strip() for s in strings if s.decode("ascii", "ignore") != community]
-        if cleaned:
-            result["snmp_sysdescr"] = cleaned[0]
-            if len(cleaned) > 1:
-                result["snmp_sysname"] = cleaned[-1]
-    except Exception:
-        pass
-    finally:
-        sock.close()
-    return result
+def probe_snmp_v2c(
+    ip: str,
+    community: str = "public",
+    timeout: float = 0.8,
+    connector_config: Optional[Dict[str, Any]] = None,
+) -> Dict[str, str]:
+    """Query SNMPv2c or SNMPv3 using configured vault credentials."""
+    if connector_config is None and community != "public":
+        connector_config = {"public": {"version": "v2c"}, "secrets": {"community": community}}
+    return collect_snmp(ip, connector_config=connector_config, timeout=timeout)
 
 
 def parse_targets(scope_targets: List[str], max_hosts: int = 256) -> Tuple[List[str], List[str]]:
@@ -219,8 +209,13 @@ def _infer_classification(
     return "network_device", os_hint
 
 
-def _scan_single_host(target: str, method: str) -> Optional[Dict[str, Any]]:
-    if method == "connector_api":
+def _scan_single_host(
+    target: str,
+    method: str,
+    connector_type: str = "",
+    connector_config: Optional[Dict[str, Any]] = None,
+) -> Optional[Dict[str, Any]]:
+    if method == "connector_api" and not connector_type:
         url = target if target.startswith(("http://", "https://")) else f"https://{target}"
         req = urllib.request.Request(url, method="HEAD")
         ctx = ssl.create_default_context()
@@ -258,34 +253,52 @@ def _scan_single_host(target: str, method: str) -> Optional[Dict[str, Any]]:
             if banner:
                 banners[port] = banner
 
-    snmp_info = probe_snmp_v2c(ip) if method in SNMP_METHODS else {}
+    use_snmp = method in SNMP_METHODS or connector_type == "snmp"
+    snmp_info = (
+        collect_snmp(ip, connector_config=connector_config)
+        if use_snmp
+        else {}
+    )
     mac = lookup_arp_mac(ip)
 
-    if not open_ports and not snmp_info and not mac:
+    deep_info: Optional[Dict[str, Any]] = None
+    if connector_type == "ssh" or (method == "server_scan" and 22 in open_ports and connector_config):
+        deep_info = collect_ssh(ip, connector_config=connector_config)
+    elif connector_type == "winrm":
+        deep_info = collect_winrm(ip, connector_config=connector_config)
+    elif connector_type == "wmi":
+        deep_info = collect_wmi(ip, connector_config=connector_config)
+
+    if not open_ports and not snmp_info and not mac and not deep_info:
         return None
 
-    hostname = snmp_info.get("snmp_sysname")
-    fqdn = None
-    try:
-        rev = socket.gethostbyaddr(ip)[0]
-        fqdn = rev
-        if not hostname:
-            hostname = rev.split(".")[0]
-    except Exception:
-        pass
+    hostname = (deep_info or {}).get("hostname") or snmp_info.get("snmp_sysname")
+    fqdn = (deep_info or {}).get("fqdn")
+    if not fqdn:
+        try:
+            rev = socket.gethostbyaddr(ip)[0]
+            fqdn = rev
+            if not hostname:
+                hostname = rev.split(".")[0]
+        except Exception:
+            pass
     if not hostname:
         hostname = ip if target == ip else target
 
     device_type, os_hint = _infer_classification(method, open_ports, snmp_info, banners)
 
-    return {
+    payload: Dict[str, Any] = {
         "hostname": hostname,
         "fqdn": fqdn,
         "ip_address": ip,
         "mac_address": mac,
-        "device_type": device_type,
-        "os_name": os_hint,
-        "model": snmp_info.get("snmp_sysdescr"),
+        "device_type": (deep_info or {}).get("device_type") or device_type,
+        "os_name": (deep_info or {}).get("os_name") or os_hint,
+        "os_version": (deep_info or {}).get("os_version"),
+        "manufacturer": (deep_info or {}).get("manufacturer"),
+        "model": (deep_info or {}).get("model") or snmp_info.get("snmp_sysdescr"),
+        "serial_number": (deep_info or {}).get("serial_number"),
+        "hardware_data": (deep_info or {}).get("hardware_data") or {},
         "network_data": {
             "ip_address": ip,
             "mac_address": mac,
@@ -294,14 +307,26 @@ def _scan_single_host(target: str, method: str) -> Optional[Dict[str, Any]]:
             "snmp": snmp_info,
         },
     }
+    if (deep_info or {}).get("raw_payload"):
+        payload["raw_payload"] = deep_info["raw_payload"]
+    return payload
 
 
 def execute_discovery_job(job: Dict[str, Any]) -> Tuple[List[Dict[str, Any]], List[str]]:
-    """Run a real local network discovery job assigned by Enterprise CMDB."""
+    """Run a real local network, protocol, or API discovery job assigned by Enterprise CMDB."""
     method = str(job.get("method") or "subnet")
+    connector_type = str(job.get("connector_type") or "")
+    connector_config = job.get("connector_config")
     raw_targets = job.get("scope_targets") or []
     if not raw_targets and job.get("scope_summary"):
         raw_targets = [s.strip() for s in str(job["scope_summary"]).split(",") if s.strip()]
+
+    if connector_type == "virtualization_api":
+        return collect_virtualization_api(connector_config)
+    if connector_type == "cloud_api":
+        return collect_cloud_api(connector_config)
+    if connector_type == "external_inventory_api":
+        return collect_external_inventory_api(connector_config, scope_targets=[str(t) for t in raw_targets])
 
     targets, warnings = parse_targets([str(t) for t in raw_targets])
     if not targets:
@@ -309,7 +334,10 @@ def execute_discovery_job(job: Dict[str, Any]) -> Tuple[List[Dict[str, Any]], Li
 
     devices: List[Dict[str, Any]] = []
     with ThreadPoolExecutor(max_workers=16) as pool:
-        futures = [pool.submit(_scan_single_host, target, method) for target in targets]
+        futures = [
+            pool.submit(_scan_single_host, target, method, connector_type, connector_config)
+            for target in targets
+        ]
         for fut in as_completed(futures):
             try:
                 res = fut.result()

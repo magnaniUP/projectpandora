@@ -308,6 +308,8 @@ export function RunDiscoveryModal({
   const [configurationId, setConfigurationId] = useState<string>("");
   const [title, setTitle] = useState("");
   const [method, setMethod] = useState<DiscoveryMethod>("local_runtime_inspection");
+  const [connectorType, setConnectorType] = useState<DiscoveryConnectorType | "">("");
+  const [scopeSummary, setScopeSummary] = useState("");
   const [environment, setEnvironment] = useState<CiEnvironment>("production");
   const [importText, setImportText] = useState("");
   const [requireApproval, setRequireApproval] = useState(true);
@@ -355,6 +357,8 @@ export function RunDiscoveryModal({
         configurationId: configurationId || null,
         title,
         method: effectiveMethod,
+        connectorType: connectorType || undefined,
+        scopeSummary: scopeSummary.trim() || undefined,
         environment,
         importText,
         requireApproval,
@@ -366,9 +370,12 @@ export function RunDiscoveryModal({
         return;
       }
       setImportText("");
+      setScopeSummary("");
       setTitle("");
       onExecuted(
-        `Execução concluída com sucesso (${res.totalFound} dispositivo(s) processado(s)).`
+        res.queuedForCollector
+          ? `Varredura "${res.jobCode}" enfileirada para o Agente Coletor.`
+          : `Execução concluída com sucesso (${res.totalFound} dispositivo(s) processado(s)).`
       );
       router.refresh();
     });
@@ -437,7 +444,7 @@ export function RunDiscoveryModal({
                 >
                   {Object.entries(DISCOVERY_METHOD_META).map(([key, m]) => (
                     <option key={key} value={key}>
-                      {m.label} {m.supportedInCurrentEnv ? "(Operacional)" : "(Indisponível)"}
+                      {m.label} {m.supportedInCurrentEnv ? "(Local/Import)" : "(Agente Coletor)"}
                     </option>
                   ))}
                 </select>
@@ -446,10 +453,45 @@ export function RunDiscoveryModal({
           </div>
 
           {!meta.supportedInCurrentEnv && (
-            <FeedbackBanner
-              variant="warning"
-              message={`Este método não será simulado: ${meta.limitationReason}`}
-            />
+            <div className="space-y-3 rounded-xl border border-[#DCE6F2] bg-[#F5F9FF] p-3">
+              <p className="text-xs text-[#263445]">
+                Esta varredura será despachada para um <strong>Agente de Inventário</strong> ativo utilizando as credenciais configuradas no cofre.
+              </p>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="block text-xs font-semibold text-[#263445]">
+                    Conector / Protocolo
+                  </label>
+                  <select
+                    value={connectorType || meta.defaultConnector}
+                    onChange={(e) => setConnectorType(e.target.value as DiscoveryConnectorType)}
+                    className="mt-1 w-full rounded-xl border border-[#DCE5F0] bg-white px-3 py-2 text-sm text-[#263445] outline-none focus:border-[#2196F3]"
+                  >
+                    {Object.entries(CONNECTOR_TYPE_META)
+                      .filter(([k]) => !["none", "local_host_runtime", "csv_json_import"].includes(k))
+                      .map(([k, c]) => (
+                        <option key={k} value={k}>
+                          {c.label}
+                        </option>
+                      ))}
+                  </select>
+                </div>
+                {!selectedConfig && (
+                  <div>
+                    <label className="block text-xs font-semibold text-[#263445]">
+                      Escopo (IP, CIDR, intervalo ou URL)
+                    </label>
+                    <input
+                      type="text"
+                      value={scopeSummary}
+                      onChange={(e) => setScopeSummary(e.target.value)}
+                      placeholder="Ex.: 192.168.1.0/24 (opcional para APIs)"
+                      className="mt-1 w-full rounded-xl border border-[#DCE5F0] bg-white px-3 py-2 text-sm text-[#263445] outline-none focus:border-[#2196F3]"
+                    />
+                  </div>
+                )}
+              </div>
+            </div>
           )}
 
           {effectiveMethod === "external_import" && (

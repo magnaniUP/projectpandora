@@ -1,6 +1,6 @@
 {
   "agent_version": "1.0.0",
-  "built_at": "2026-12-15T16:09:28.259203+00:00",
+  "built_at": "2026-12-18T13:59:41.552449+00:00",
   "build_host_os": "Linux",
   "artifacts": [
     {
@@ -9,8 +9,8 @@
       "format": "deb",
       "filename": "ecmdb-agent_1.0.0_all.deb",
       "label": "Linux (.deb — Debian / Ubuntu / Mint)",
-      "size_bytes": 14228,
-      "sha256": "c7c8d0b240ebcef72f7afa9c7ea1219914447b4a8d23302f1fc82d7286f51357",
+      "size_bytes": 20404,
+      "sha256": "3b8b7427396dcb812e86654ed3e2e0c79686098f84fcafdedd833e6216e065e0",
       "tested_in_env": true,
       "notes": "Pacote Debian real gerado via dpkg-deb; instala em /opt/ecmdb-agent, comando ecmdb-agent e serviço systemd."
     },
@@ -20,8 +20,8 @@
       "format": "tar.gz",
       "filename": "ecmdb-agent-linux-1.0.0.tar.gz",
       "label": "Linux Portátil (.tar.gz + install.sh)",
-      "size_bytes": 15132,
-      "sha256": "bd99656840b2d9ec482628f78152c05aa400fc385987d82a0d1314bde5169b56",
+      "size_bytes": 22382,
+      "sha256": "3f7de3214b7f5faf1b7c0ac79e2cfe0ab4524e1f6e4bb42e3d75f2668c625426",
       "tested_in_env": true,
       "notes": "Pacote portátil com install.sh, uninstall.sh e serviço systemd."
     },
@@ -31,8 +31,8 @@
       "format": "zip",
       "filename": "ecmdb-agent-windows-1.0.0.zip",
       "label": "Windows (.zip — PowerShell + Agendamento SYSTEM)",
-      "size_bytes": 20569,
-      "sha256": "ea1b3b2f029ee26f78e70b9b6e546230316fb174a6b5e4c8523d33a9f8a13cde",
+      "size_bytes": 28914,
+      "sha256": "3894c0e83c770f9c8d7313329959a56e757eb63b688dc6b750094c1572f34d24",
       "tested_in_env": false,
       "notes": "Pacote instalável com install-wizard.bat, install.ps1, uninstall.ps1 e tarefa SYSTEM. Detecta Python automaticamente ou provisiona runtime portátil oficial sem exigir Python no PATH."
     },
@@ -42,8 +42,8 @@
       "format": "tar.gz",
       "filename": "ecmdb-agent-macos-1.0.0.tar.gz",
       "label": "macOS (.tar.gz + LaunchDaemon)",
-      "size_bytes": 15236,
-      "sha256": "2487d8d625f0e689265b0eccc8e45491a1a964b5797378ebcca99bf15f0b31ca",
+      "size_bytes": 22477,
+      "sha256": "cdd7df3d155478b8eedf86bc5ae147eff01ad66d75aee3a15c8ae539cb86906a",
       "tested_in_env": false,
       "notes": "Pacote com install.sh, uninstall.sh e com.enterprisecmdb.agent.plist (requer validação em host macOS; .pkg requer pkgbuild no macOS)."
     }

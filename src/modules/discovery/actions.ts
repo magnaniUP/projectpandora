@@ -7,12 +7,20 @@ import { hasPermission } from "@/lib/permissions";
 import { recordAuditLog } from "@/lib/audit";
 import {
   CiEnvironment,
+  Database,
   DiscoveryConnectorType,
   DiscoveryMethod,
   DiscoveryScheduleFrequency,
   Json,
 } from "@/types/database";
 import { DISCOVERY_METHOD_META } from "./constants";
+import {
+  defaultScopeFromCredential,
+  encryptConnectorSecrets,
+  isInfraConnectorType,
+  toJsonObject,
+  type InfraConnectorType,
+} from "./credentials";
 import {
   CollectedDevicePayload,
   collectLocalHostInventory,
@@ -164,6 +172,8 @@ export async function runDiscoveryJobAction(input: {
   configurationId?: string | null;
   title: string;
   method: DiscoveryMethod;
+  connectorType?: DiscoveryConnectorType;
+  credentialId?: string | null;
   environment?: CiEnvironment;
   scopeSummary?: string;
   importText?: string;
@@ -182,6 +192,8 @@ export async function runDiscoveryJobAction(input: {
   const supabase = await createSupabaseServerClient();
 
   let method = input.method;
+  let connectorType: DiscoveryConnectorType | undefined = input.connectorType;
+  let credentialId: string | null = input.credentialId ?? null;
   let environment: CiEnvironment = input.environment ?? "production";
   let requireApproval = input.requireApproval ?? true;
   let autoUpdateExisting = input.autoUpdateExisting ?? false;
@@ -199,6 +211,8 @@ export async function runDiscoveryJobAction(input: {
       return { ok: false as const, error: "Configuração não encontrada nesta organização." };
     }
     method = cfg.method;
+    connectorType = connectorType ?? cfg.connector_type;
+    credentialId = credentialId ?? cfg.credential_id ?? null;
     environment = cfg.environment;
     requireApproval = cfg.require_approval_for_new_cis;
     autoUpdateExisting = cfg.auto_update_existing_cis;
@@ -206,12 +220,33 @@ export async function runDiscoveryJobAction(input: {
   }
 
   const methodMeta = DISCOVERY_METHOD_META[method];
+  const effectiveConnector = connectorType ?? methodMeta.defaultConnector;
   const jobCode = `DSC-${Date.now().toString(36).toUpperCase()}`;
   const title = input.title.trim() || `${methodMeta.label} (${jobCode})`;
   const startedAt = new Date().toISOString();
 
   // Métodos de rede/infraestrutura/conectores são despachados para um Endpoint Agent (Coletor) ativo da organização
   if (!methodMeta.supportedInCurrentEnv) {
+    if (!scopeSummary && isInfraConnectorType(effectiveConnector)) {
+      let credQuery = supabase
+        .from("discovery_credentials")
+        .select("id, config_public")
+        .eq("organization_id", orgId)
+        .eq("is_active", true);
+      if (credentialId) {
+        credQuery = credQuery.eq("id", credentialId);
+      } else {
+        credQuery = credQuery.eq("connector_type", effectiveConnector).limit(1);
+      }
+      const { data: credRow } = await credQuery.maybeSingle();
+      if (credRow?.config_public && typeof credRow.config_public === "object" && !Array.isArray(credRow.config_public)) {
+        scopeSummary = defaultScopeFromCredential(
+          effectiveConnector,
+          credRow.config_public as Record<string, unknown>
+        );
+      }
+    }
+
     const { data: activeCollectors } = await supabase
       .from("endpoint_agents")
       .select("id, agent_identifier, hostname")
@@ -236,7 +271,8 @@ export async function runDiscoveryJobAction(input: {
           job_code: jobCode,
           title,
           method,
-          connector_type: methodMeta.defaultConnector,
+          connector_type: effectiveConnector,
+          credential_id: credentialId,
           scope_summary: scopeSummary,
           status: "pending",
           execution_mode: "endpoint_agent",
@@ -1079,6 +1115,172 @@ export async function updateDiscoveryFindingStatusAction(
   if (error) {
     return { ok: false as const, error: error.message };
   }
+
+  revalidatePath("/discovery");
+  return { ok: true as const };
+}
+
+export async function saveDiscoveryCredentialAction(input: {
+  id?: string | null;
+  connectorType: InfraConnectorType;
+  name: string;
+  description?: string | null;
+  configPublic: Record<string, unknown>;
+  secrets: Record<string, unknown>;
+}) {
+  const ctx = await getAuthenticatedContext();
+  if (!ctx || !ctx.activeOrganization) {
+    return { ok: false as const, error: "Sessão ou organização ativa inválida." };
+  }
+  if (!hasPermission(ctx.activeOrganization.role, "discovery:manage")) {
+    return { ok: false as const, error: "Sem permissão para gerenciar credenciais de Discovery." };
+  }
+  if (!isInfraConnectorType(input.connectorType)) {
+    return { ok: false as const, error: "Tipo de conector inválido para o cofre." };
+  }
+
+  const cleanName = input.name.trim();
+  if (!cleanName) {
+    return { ok: false as const, error: "Informe um nome identificador para a credencial." };
+  }
+
+  const orgId = ctx.activeOrganization.id;
+  const supabase = await createSupabaseServerClient();
+  const cleanPublic = toJsonObject(input.configPublic);
+
+  // Filtra apenas segredos não vazios
+  const cleanSecrets: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(input.secrets)) {
+    if (typeof v === "string" && v.trim() !== "") {
+      cleanSecrets[k] = v.trim();
+    } else if (typeof v === "number" || typeof v === "boolean") {
+      cleanSecrets[k] = v;
+    }
+  }
+
+  if (input.id) {
+    const updatePayload: Database["public"]["Tables"]["discovery_credentials"]["Update"] = {
+      name: cleanName,
+      description: input.description?.trim() || null,
+      config_public: cleanPublic,
+      updated_by: ctx.user.id,
+    };
+    if (Object.keys(cleanSecrets).length > 0) {
+      updatePayload.encrypted_secrets = encryptConnectorSecrets(cleanSecrets);
+    }
+
+    const { error } = await supabase
+      .from("discovery_credentials")
+      .update(updatePayload)
+      .eq("id", input.id)
+      .eq("organization_id", orgId);
+
+    if (error) {
+      return { ok: false as const, error: error.message };
+    }
+
+    await recordAuditLog({
+      organizationId: orgId,
+      userId: ctx.user.id,
+      action: "DISCOVERY_CREDENTIAL_UPDATED",
+      entityType: "discovery_credential",
+      entityId: input.id,
+      description: `Credencial "${cleanName}" (${input.connectorType}) atualizada no cofre.`,
+    });
+
+    revalidatePath("/discovery");
+    return { ok: true as const, id: input.id };
+  }
+
+  const encrypted = encryptConnectorSecrets(cleanSecrets);
+  const { data: created, error } = await supabase
+    .from("discovery_credentials")
+    .insert({
+      organization_id: orgId,
+      connector_type: input.connectorType,
+      name: cleanName,
+      description: input.description?.trim() || null,
+      config_public: cleanPublic,
+      encrypted_secrets: encrypted,
+      is_active: true,
+      created_by: ctx.user.id,
+      updated_by: ctx.user.id,
+    })
+    .select("id")
+    .single();
+
+  if (error || !created) {
+    return { ok: false as const, error: error?.message ?? "Erro ao salvar credencial." };
+  }
+
+  await recordAuditLog({
+    organizationId: orgId,
+    userId: ctx.user.id,
+    action: "DISCOVERY_CREDENTIAL_CREATED",
+    entityType: "discovery_credential",
+    entityId: created.id,
+    description: `Credencial "${cleanName}" (${input.connectorType}) adicionada ao cofre.`,
+  });
+
+  revalidatePath("/discovery");
+  return { ok: true as const, id: created.id };
+}
+
+export async function toggleDiscoveryCredentialAction(
+  credentialId: string,
+  isActive: boolean
+) {
+  const ctx = await getAuthenticatedContext();
+  if (!ctx || !ctx.activeOrganization) {
+    return { ok: false as const, error: "Sessão ou organização ativa inválida." };
+  }
+  if (!hasPermission(ctx.activeOrganization.role, "discovery:manage")) {
+    return { ok: false as const, error: "Sem permissão para gerenciar credenciais." };
+  }
+
+  const supabase = await createSupabaseServerClient();
+  const { error } = await supabase
+    .from("discovery_credentials")
+    .update({ is_active: isActive, updated_by: ctx.user.id })
+    .eq("id", credentialId)
+    .eq("organization_id", ctx.activeOrganization.id);
+
+  if (error) {
+    return { ok: false as const, error: error.message };
+  }
+
+  revalidatePath("/discovery");
+  return { ok: true as const };
+}
+
+export async function deleteDiscoveryCredentialAction(credentialId: string) {
+  const ctx = await getAuthenticatedContext();
+  if (!ctx || !ctx.activeOrganization) {
+    return { ok: false as const, error: "Sessão ou organização ativa inválida." };
+  }
+  if (!hasPermission(ctx.activeOrganization.role, "discovery:manage")) {
+    return { ok: false as const, error: "Sem permissão para remover credenciais." };
+  }
+
+  const supabase = await createSupabaseServerClient();
+  const { error } = await supabase
+    .from("discovery_credentials")
+    .delete()
+    .eq("id", credentialId)
+    .eq("organization_id", ctx.activeOrganization.id);
+
+  if (error) {
+    return { ok: false as const, error: error.message };
+  }
+
+  await recordAuditLog({
+    organizationId: ctx.activeOrganization.id,
+    userId: ctx.user.id,
+    action: "DISCOVERY_CREDENTIAL_DELETED",
+    entityType: "discovery_credential",
+    entityId: credentialId,
+    description: "Credencial removida do cofre de Discovery.",
+  });
 
   revalidatePath("/discovery");
   return { ok: true as const };

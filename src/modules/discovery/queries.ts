@@ -1,4 +1,5 @@
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import type { DiscoveryCredentialSummary, InfraConnectorType } from "./credentials";
 import {
   CiEnvironment,
   DiscoveryApprovalStatus,
@@ -128,6 +129,7 @@ export async function listDiscoveryData(organizationId: string) {
     { data: findingRows },
     { data: ciRows },
     { data: assetRows },
+    { data: credentialRows },
   ] = await Promise.all([
     supabase
       .from("discovery_configurations")
@@ -162,6 +164,11 @@ export async function listDiscoveryData(organizationId: string) {
       .select("id, ci_id, asset_tag, name, serial_number, patrimonial_status")
       .eq("organization_id", organizationId)
       .neq("patrimonial_status", "disposed"),
+    supabase
+      .from("discovery_credentials")
+      .select("id, connector_type, name, description, config_public, is_active, created_at, updated_at")
+      .eq("organization_id", organizationId)
+      .order("updated_at", { ascending: false }),
   ]);
 
   const ciMap = new Map(
@@ -314,6 +321,20 @@ export async function listDiscoveryData(organizationId: string) {
     staleInventories,
   };
 
+  const credentials: DiscoveryCredentialSummary[] = (credentialRows ?? []).map((c) => ({
+    id: c.id,
+    connectorType: c.connector_type as InfraConnectorType,
+    name: c.name,
+    description: c.description,
+    configPublic:
+      c.config_public && typeof c.config_public === "object" && !Array.isArray(c.config_public)
+        ? (c.config_public as Record<string, unknown>)
+        : {},
+    isActive: c.is_active,
+    createdAt: c.created_at,
+    updatedAt: c.updated_at,
+  }));
+
   return {
     configurations,
     jobs,
@@ -321,5 +342,6 @@ export async function listDiscoveryData(organizationId: string) {
     findings,
     itamCrossCheck,
     metrics,
+    credentials,
   };
 }

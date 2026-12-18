@@ -143,38 +143,38 @@ export const CONNECTOR_TYPE_META: Record<
   },
   snmp: {
     label: "SNMP v2c/v3",
-    enabled: false,
-    note: "Desabilitado — requer coletor de rede e cofre de credenciais",
+    enabled: true,
+    note: "Operacional via Agente Coletor e Cofre de Credenciais (v2c community / v3 authPriv)",
   },
   ssh: {
     label: "SSH",
-    enabled: false,
-    note: "Desabilitado — requer cofre de chaves/credenciais",
+    enabled: true,
+    note: "Operacional via Agente Coletor e Cofre de Chaves/Credenciais (Linux/Unix)",
   },
   wmi: {
     label: "WMI",
-    enabled: false,
-    note: "Desabilitado — requer coletor Windows/WinRM seguro",
+    enabled: true,
+    note: "Operacional via Agente Coletor Windows/WinRM com credenciais do cofre",
   },
   winrm: {
     label: "WinRM",
-    enabled: false,
-    note: "Desabilitado — requer coletor Windows seguro",
+    enabled: true,
+    note: "Operacional via Agente Coletor WS-Management HTTP/HTTPS e credenciais do cofre",
   },
   virtualization_api: {
     label: "API de Virtualização",
-    enabled: false,
-    note: "Desabilitado — requer credenciais de hypervisor",
+    enabled: true,
+    note: "Operacional para VMware vSphere/ESXi, Proxmox VE e Hyper-V via credenciais do cofre",
   },
   cloud_api: {
     label: "API de Cloud (AWS/Azure/GCP)",
-    enabled: false,
-    note: "Desabilitado — requer credenciais IAM dedicadas",
+    enabled: true,
+    note: "Operacional para AWS EC2, Azure Compute e GCP Compute via credenciais IAM do cofre",
   },
   external_inventory_api: {
     label: "API de Inventário Externa",
-    enabled: false,
-    note: "Desabilitado — requer token de integração",
+    enabled: true,
+    note: "Operacional via REST/JSON com Bearer Token, API Key ou Basic Auth do cofre",
   },
 };
 

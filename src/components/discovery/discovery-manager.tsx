@@ -10,6 +10,7 @@ import {
   ChevronRight,
   Clock,
   Cpu,
+  KeyRound,
   Layers,
   Laptop,
   Play,
@@ -19,6 +20,7 @@ import {
   Server,
   Settings2,
   ShieldCheck,
+  Trash2,
   XCircle,
 } from "lucide-react";
 import {
@@ -41,12 +43,20 @@ import {
 } from "@/modules/discovery/constants";
 import {
   cancelDiscoveryJobAction,
+  deleteDiscoveryCredentialAction,
   reviewDiscoveryResultAction,
   toggleDiscoveryConfigAction,
+  toggleDiscoveryCredentialAction,
   updateDiscoveryFindingStatusAction,
 } from "@/modules/discovery/actions";
+import {
+  isInfraConnectorType,
+  type DiscoveryCredentialSummary,
+  type InfraConnectorType,
+} from "@/modules/discovery/credentials";
 import { DiscoveryDashboard } from "./discovery-dashboard";
 import { DiscoveryConfigModal, RunDiscoveryModal } from "./discovery-modals";
+import { ConnectorCredentialModal } from "./connector-credential-modal";
 import { AgentsConsole } from "./agents-console";
 import type { AgentTokenRow, EndpointAgentRow } from "@/modules/agents/queries";
 import { Button } from "@/components/ui/button";
@@ -82,6 +92,7 @@ export function DiscoveryManager({
   findings,
   itamCrossCheck,
   metrics,
+  credentials = [],
   agents,
   agentTokens,
   canManage,
@@ -92,6 +103,7 @@ export function DiscoveryManager({
   findings: DiscoveryFindingRow[];
   itamCrossCheck: ItamCrossCheckSummary;
   metrics: DiscoveryDashboardMetrics;
+  credentials?: DiscoveryCredentialSummary[];
   agents: EndpointAgentRow[];
   agentTokens: AgentTokenRow[];
   canManage: boolean;
@@ -108,6 +120,10 @@ export function DiscoveryManager({
     message: string;
   } | null>(null);
   const [openModal, setOpenModal] = useState<null | "config" | "run">(null);
+  const [credentialModal, setCredentialModal] = useState<{
+    connectorType: InfraConnectorType;
+    editing?: DiscoveryCredentialSummary | null;
+  } | null>(null);
 
   const q = search.trim().toLowerCase();
 
@@ -948,22 +964,136 @@ export function DiscoveryManager({
 
           {activeTab === "connectors" && (
             <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-              {Object.entries(CONNECTOR_TYPE_META).map(([key, meta]) => (
-                <div
-                  key={key}
-                  className="flex items-start justify-between gap-3 rounded-xl border border-[#E3EAF2] bg-[#F5F9FF] p-4"
-                >
-                  <div>
-                    <div className="font-semibold text-sm text-[#263445]">
-                      {meta.label}
+              {Object.entries(CONNECTOR_TYPE_META).map(([key, meta]) => {
+                const isInfra = isInfraConnectorType(key);
+                const creds = isInfra
+                  ? credentials.filter((c) => c.connectorType === key)
+                  : [];
+                const activeCreds = creds.filter((c) => c.isActive).length;
+
+                return (
+                  <div
+                    key={key}
+                    className="flex flex-col justify-between gap-3 rounded-xl border border-[#E3EAF2] bg-[#F5F9FF] p-4"
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <div className="font-semibold text-sm text-[#263445]">
+                          {meta.label}
+                        </div>
+                        <p className="mt-1 text-xs text-[#607286]">{meta.note}</p>
+                      </div>
+                      <Badge variant={meta.enabled ? "success" : "warning"}>
+                        {isInfra
+                          ? activeCreds > 0
+                            ? `Operacional (${activeCreds})`
+                            : "Operacional • Sem credencial"
+                          : meta.enabled
+                          ? "Operacional"
+                          : "Dependente infra"}
+                      </Badge>
                     </div>
-                    <p className="mt-1 text-xs text-[#607286]">{meta.note}</p>
+
+                    {isInfra && (
+                      <div className="space-y-2 border-t border-[#E3EAF2] pt-2.5">
+                        {creds.length > 0 && (
+                          <div className="space-y-1.5">
+                            {creds.map((cred) => (
+                              <div
+                                key={cred.id}
+                                className="flex items-center justify-between gap-2 rounded-lg border border-[#E3EAF2] bg-white px-2.5 py-1.5 text-xs"
+                              >
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    canManage &&
+                                    setCredentialModal({
+                                      connectorType: key,
+                                      editing: cred,
+                                    })
+                                  }
+                                  className="text-left font-medium text-[#263445] hover:text-[#1976D2] truncate"
+                                >
+                                  <KeyRound className="mr-1.5 inline h-3 w-3 text-[#1976D2]" />
+                                  {cred.name}
+                                </button>
+                                <div className="flex items-center gap-1.5 shrink-0">
+                                  <button
+                                    type="button"
+                                    disabled={!canManage || isPending}
+                                    onClick={() => {
+                                      startTransition(async () => {
+                                        const res = await toggleDiscoveryCredentialAction(
+                                          cred.id,
+                                          !cred.isActive
+                                        );
+                                        if (!res.ok) {
+                                          setFeedback({ type: "error", message: res.error });
+                                          return;
+                                        }
+                                        router.refresh();
+                                      });
+                                    }}
+                                    className={`rounded-md px-2 py-0.5 text-[11px] font-medium ${
+                                      cred.isActive
+                                        ? "bg-emerald-50 text-emerald-700"
+                                        : "bg-slate-100 text-slate-500"
+                                    }`}
+                                  >
+                                    {cred.isActive ? "Ativa" : "Inativa"}
+                                  </button>
+                                  {canManage && (
+                                    <button
+                                      type="button"
+                                      disabled={isPending}
+                                      onClick={() => {
+                                        startTransition(async () => {
+                                          const res = await deleteDiscoveryCredentialAction(cred.id);
+                                          if (!res.ok) {
+                                            setFeedback({ type: "error", message: res.error });
+                                            return;
+                                          }
+                                          setFeedback({
+                                            type: "success",
+                                            message: `Credencial "${cred.name}" removida.`,
+                                          });
+                                          router.refresh();
+                                        });
+                                      }}
+                                      className="rounded p-1 text-[#7A8CA0] hover:bg-rose-50 hover:text-rose-600"
+                                      title="Remover credencial"
+                                    >
+                                      <Trash2 className="h-3.5 w-3.5" />
+                                    </button>
+                                  )}
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+
+                        {canManage && (
+                          <div className="flex justify-end">
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() =>
+                                setCredentialModal({
+                                  connectorType: key,
+                                  editing: null,
+                                })
+                              }
+                            >
+                              <KeyRound className="h-3.5 w-3.5" />
+                              {creds.length > 0 ? "Nova Credencial" : "Configurar Credencial"}
+                            </Button>
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </div>
-                  <Badge variant={meta.enabled ? "success" : "warning"}>
-                    {meta.enabled ? "Operacional" : "Dependente infra"}
-                  </Badge>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
 
@@ -1012,6 +1142,18 @@ export function DiscoveryManager({
         onClose={() => setOpenModal(null)}
         onExecuted={(msg) => {
           setOpenModal(null);
+          setFeedback({ type: "success", message: msg });
+          router.refresh();
+        }}
+      />
+      <ConnectorCredentialModal
+        key={`${credentialModal?.connectorType ?? "none"}-${credentialModal?.editing?.id ?? "new"}`}
+        open={Boolean(credentialModal)}
+        connectorType={credentialModal?.connectorType ?? null}
+        editing={credentialModal?.editing ?? null}
+        onClose={() => setCredentialModal(null)}
+        onSaved={(msg) => {
+          setCredentialModal(null);
           setFeedback({ type: "success", message: msg });
           router.refresh();
         }}

@@ -1805,6 +1805,7 @@ export interface Database {
           description: string | null;
           method: DiscoveryMethod;
           connector_type: DiscoveryConnectorType;
+          credential_id: string | null;
           scope_targets: string[];
           environment: CiEnvironment;
           require_approval_for_new_cis: boolean;
@@ -1826,6 +1827,7 @@ export interface Database {
           description?: string | null;
           method: DiscoveryMethod;
           connector_type?: DiscoveryConnectorType;
+          credential_id?: string | null;
           scope_targets?: string[];
           environment?: CiEnvironment;
           require_approval_for_new_cis?: boolean;
@@ -1845,6 +1847,7 @@ export interface Database {
           description?: string | null;
           method?: DiscoveryMethod;
           connector_type?: DiscoveryConnectorType;
+          credential_id?: string | null;
           scope_targets?: string[];
           environment?: CiEnvironment;
           require_approval_for_new_cis?: boolean;
@@ -1853,6 +1856,46 @@ export interface Database {
           schedule_cron_or_interval?: string | null;
           schedule_start_at?: string | null;
           schedule_enabled?: boolean;
+          is_active?: boolean;
+          updated_by?: string | null;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      discovery_credentials: {
+        Row: {
+          id: string;
+          organization_id: string;
+          connector_type: DiscoveryConnectorType;
+          name: string;
+          description: string | null;
+          config_public: Json;
+          encrypted_secrets: string;
+          is_active: boolean;
+          created_by: string | null;
+          updated_by: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          organization_id: string;
+          connector_type: DiscoveryConnectorType;
+          name: string;
+          description?: string | null;
+          config_public?: Json;
+          encrypted_secrets: string;
+          is_active?: boolean;
+          created_by?: string | null;
+          updated_by?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          name?: string;
+          description?: string | null;
+          config_public?: Json;
+          encrypted_secrets?: string;
           is_active?: boolean;
           updated_by?: string | null;
           updated_at?: string;
@@ -1868,6 +1911,7 @@ export interface Database {
           title: string;
           method: DiscoveryMethod;
           connector_type: string;
+          credential_id: string | null;
           scope_summary: string | null;
           status: DiscoveryJobStatus;
           execution_mode: DiscoveryExecutionMode;
@@ -1892,6 +1936,7 @@ export interface Database {
           title: string;
           method: DiscoveryMethod;
           connector_type?: string;
+          credential_id?: string | null;
           scope_summary?: string | null;
           status?: DiscoveryJobStatus;
           execution_mode?: DiscoveryExecutionMode;
