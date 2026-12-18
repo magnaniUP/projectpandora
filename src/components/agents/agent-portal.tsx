@@ -302,9 +302,9 @@ export function AgentPortal({
           </div>
           <div className="flex flex-wrap gap-2">
             <Button
-              variant="secondary"
+              variant="soft"
               onClick={() => setActiveTab("downloads")}
-              className="bg-white text-[#1976D2] hover:bg-[#E3F2FD]"
+              className="!bg-white !text-[#1976D2] hover:!bg-[#E3F2FD]"
             >
               <Download className="h-4 w-4 mr-1.5" />
               Baixar Instalador
