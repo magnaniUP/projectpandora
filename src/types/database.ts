@@ -3607,6 +3607,147 @@ export interface Database {
         Update: never;
         Relationships: [];
       };
+      help_categories: {
+        Row: {
+          id: string;
+          organization_id: string | null;
+          slug: string;
+          name: string;
+          description: string;
+          icon: string;
+          sort_order: number;
+          is_active: boolean;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          organization_id?: string | null;
+          slug: string;
+          name: string;
+          description?: string;
+          icon?: string;
+          sort_order?: number;
+          is_active?: boolean;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          name?: string;
+          description?: string;
+          icon?: string;
+          sort_order?: number;
+          is_active?: boolean;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      help_articles: {
+        Row: {
+          id: string;
+          organization_id: string | null;
+          category_id: string | null;
+          category_slug: string;
+          slug: string;
+          title: string;
+          quick_answer: string;
+          purpose: string;
+          when_to_use: string;
+          prerequisites: string;
+          steps: Json;
+          how_to_verify: string;
+          common_issues: Json;
+          important_tip: string;
+          keywords: string[];
+          related_slugs: string[];
+          scope: "global_public" | "org_public" | "org_internal";
+          status: "draft" | "published" | "archived";
+          sort_order: number;
+          helpful_count: number;
+          not_helpful_count: number;
+          author_id: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          organization_id?: string | null;
+          category_id?: string | null;
+          category_slug: string;
+          slug: string;
+          title: string;
+          quick_answer: string;
+          purpose?: string;
+          when_to_use?: string;
+          prerequisites?: string;
+          steps?: Json;
+          how_to_verify?: string;
+          common_issues?: Json;
+          important_tip?: string;
+          keywords?: string[];
+          related_slugs?: string[];
+          scope?: "global_public" | "org_public" | "org_internal";
+          status?: "draft" | "published" | "archived";
+          sort_order?: number;
+          helpful_count?: number;
+          not_helpful_count?: number;
+          author_id?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          category_id?: string | null;
+          category_slug?: string;
+          title?: string;
+          quick_answer?: string;
+          purpose?: string;
+          when_to_use?: string;
+          prerequisites?: string;
+          steps?: Json;
+          how_to_verify?: string;
+          common_issues?: Json;
+          important_tip?: string;
+          keywords?: string[];
+          related_slugs?: string[];
+          scope?: "global_public" | "org_public" | "org_internal";
+          status?: "draft" | "published" | "archived";
+          sort_order?: number;
+          helpful_count?: number;
+          not_helpful_count?: number;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      help_article_feedback: {
+        Row: {
+          id: string;
+          article_slug: string;
+          article_id: string | null;
+          organization_id: string;
+          user_id: string;
+          is_helpful: boolean;
+          comment: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          article_slug: string;
+          article_id?: string | null;
+          organization_id: string;
+          user_id: string;
+          is_helpful: boolean;
+          comment?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          is_helpful?: boolean;
+          comment?: string | null;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
       report_configurations: {
         Row: {
           id: string;

@@ -46,6 +46,7 @@ export const ROUTE_TITLES: Record<string, string> = {
   "/problems": "Gerenciamento de Problemas",
   "/changes": "Gerenciamento de Mudanças",
   "/knowledge": "Base de Conhecimento",
+  "/help": "Central de Ajuda",
   "/reports": "Relatórios e Auditoria",
   "/organizations": "Organizações (Multi-Tenant)",
   "/users": "Usuários e Permissões",

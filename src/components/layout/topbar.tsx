@@ -41,7 +41,6 @@ export function Topbar({
   const [searchQuery, setSearchQuery] = useState("");
   const [showOrgMenu, setShowOrgMenu] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
-  const [showHelp, setShowHelp] = useState(false);
   const [showProfileMenu, setShowProfileMenu] = useState(false);
   const [orgError, setOrgError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
@@ -53,7 +52,6 @@ export function Topbar({
   const closeAllMenus = () => {
     setShowOrgMenu(false);
     setShowNotifications(false);
-    setShowHelp(false);
     setShowProfileMenu(false);
   };
 
@@ -244,30 +242,20 @@ export function Topbar({
         </div>
 
         {/* Help Center */}
-        <div className="relative hidden sm:block">
-          <button
-            type="button"
-            onClick={() => {
-              const next = !showHelp;
-              closeAllMenus();
-              setShowHelp(next);
-            }}
-            className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-[#E3EAF2] bg-white text-[#263445] hover:bg-[#F5F9FF] hover:border-[#64B5F6] transition-colors cursor-pointer"
-            aria-label="Central de ajuda"
-            title="Central de ajuda"
-          >
-            <HelpCircle className="h-[18px] w-[18px]" />
-          </button>
-
-          {showHelp && (
-            <div className="absolute right-0 mt-2 w-72 rounded-xl border border-[#E3EAF2] bg-white p-4 shadow-lg z-50">
-              <p className="text-sm font-semibold text-[#263445]">Central de Ajuda</p>
-              <p className="mt-1 text-xs leading-relaxed text-[#8291A5]">
-                Autenticação segura, controle de acesso por papel e seleção de organização ativa habilitados.
-              </p>
-            </div>
+        <Link
+          href="/help"
+          onClick={closeAllMenus}
+          className={cn(
+            "inline-flex h-9 w-9 items-center justify-center rounded-xl border transition-colors",
+            pathname === "/help" || pathname.startsWith("/help/")
+              ? "border-[#2196F3] bg-[#E3F2FD] text-[#1976D2]"
+              : "border-[#E3EAF2] bg-white text-[#263445] hover:bg-[#F5F9FF] hover:border-[#64B5F6]"
           )}
-        </div>
+          aria-label="Central de Ajuda"
+          title="Central de Ajuda"
+        >
+          <HelpCircle className="h-[18px] w-[18px]" />
+        </Link>
 
         {/* User Avatar & Profile Menu */}
         <div className="relative">
