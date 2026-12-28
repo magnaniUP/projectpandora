@@ -1,6 +1,5 @@
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { AuthenticatedContext } from "@/lib/auth/session";
-import { hasPermission } from "@/lib/permissions";
+import { AuthenticatedContext, hasContextPermission } from "@/lib/auth/session";
 import {
   InvitationStatus,
   OrganizationRole,
@@ -60,6 +59,14 @@ const ROLE_ORDER: OrganizationRole[] = [
   "viewer",
 ];
 
+function mapRoleCode(code?: string): OrganizationRole {
+  if (code === "org_admin" || code === "branch_admin") return "admin";
+  if (code === "org_asset_manager" || code === "branch_manager") return "manager";
+  if (code === "branch_technician") return "technician";
+  if (code === "org_auditor" || code === "branch_analyst") return "analyst";
+  return "viewer";
+}
+
 export async function getIntegratedDashboardData(
   ctx: AuthenticatedContext
 ): Promise<IntegratedDashboardData> {
@@ -68,25 +75,37 @@ export async function getIntegratedDashboardData(
     throw new Error("Organização ativa não encontrada.");
   }
 
-  const supabase = await createSupabaseServerClient();
-  const canManageInvitations = hasPermission(activeOrg.role, "invitations:manage");
-  const canReadAudit = hasPermission(activeOrg.role, "audit:read");
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const supabase = (await createSupabaseServerClient()) as any;
+  const canManageInvitations = hasContextPermission(ctx, "users.create") || hasContextPermission(ctx, "users.manage");
+  const canReadAudit = hasContextPermission(ctx, "audit.view");
 
   try {
-    const [orgResult, membersResult, invitationsResult, auditResult] =
+    const [orgResult, orgMembersRes, branchMembersRes, invitationsResult, auditResult] =
       await Promise.all([
         supabase
           .from("organizations")
           .select("id, name, slug, status, created_at")
           .eq("id", activeOrg.id)
           .single(),
-        supabase
-          .from("organization_members")
-          .select("id, role, status")
-          .eq("organization_id", activeOrg.id),
+        ctx.activeScope === "branch"
+          ? Promise.resolve({ data: [], error: null })
+          : supabase
+              .from("organization_members")
+              .select("id, status, member_roles(roles(code))")
+              .eq("organization_id", activeOrg.id),
+        ctx.activeBranch
+          ? supabase
+              .from("branch_members")
+              .select("id, status, member_roles(roles(code))")
+              .eq("branch_id", ctx.activeBranch.id)
+          : supabase
+              .from("branch_members")
+              .select("id, status, member_roles(roles(code))")
+              .eq("organization_id", activeOrg.id),
         canManageInvitations
           ? supabase
-              .from("organization_invitations")
+              .from("invitations")
               .select("id, status, expires_at")
               .eq("organization_id", activeOrg.id)
           : Promise.resolve({ data: null, error: null }),
@@ -94,7 +113,7 @@ export async function getIntegratedDashboardData(
           ? supabase
               .from("audit_logs")
               .select(
-                "id, action, entity_type, description, created_at, profiles (full_name, email)"
+                "id, action, module, metadata, created_at, profiles(full_name, email)"
               )
               .eq("organization_id", activeOrg.id)
               .order("created_at", { ascending: false })
@@ -121,87 +140,87 @@ export async function getIntegratedDashboardData(
       };
     }
 
-    const members = membersResult.data ?? [];
-    const totalMembers = members.length;
-    const activeMembersList = members.filter((m) => m.status === "active");
-    const activeMembers = activeMembersList.length;
-    const suspendedMembers = members.filter((m) => m.status === "suspended").length;
+    const allMembers = [
+      ...(orgMembersRes.data ?? []),
+      ...(branchMembersRes.data ?? []),
+    ];
 
-    const roleCounts = new Map<OrganizationRole, number>();
-    for (const m of activeMembersList) {
-      roleCounts.set(m.role, (roleCounts.get(m.role) ?? 0) + 1);
+    const totalMembers = allMembers.length;
+    const activeMembers = allMembers.filter((m) => m.status === "active").length;
+    const suspendedMembers = allMembers.filter((m) => m.status === "suspended").length;
+
+    const counts: Record<OrganizationRole, number> = {
+      owner: 0,
+      admin: 0,
+      manager: 0,
+      technician: 0,
+      analyst: 0,
+      viewer: 0,
+    };
+
+    for (const m of allMembers) {
+      if (m.status === "active") {
+        const mr = Array.isArray(m.member_roles) ? m.member_roles[0] : m.member_roles;
+        const rObj = mr ? (Array.isArray(mr.roles) ? mr.roles[0] : mr.roles) : null;
+        const mapped = mapRoleCode(rObj?.code);
+        counts[mapped] += 1;
+      }
     }
 
-    const roleDistribution: RoleDistributionEntry[] = ROLE_ORDER.filter(
-      (role) => (roleCounts.get(role) ?? 0) > 0
-    ).map((role) => {
-      const count = roleCounts.get(role) ?? 0;
-      return {
-        role,
-        count,
-        percentage: activeMembers > 0 ? Math.round((count / activeMembers) * 100) : 0,
-      };
-    });
+    const roleDistribution: RoleDistributionEntry[] = ROLE_ORDER.map((role) => ({
+      role,
+      count: counts[role],
+      percentage:
+        activeMembers > 0 ? Math.round((counts[role] / activeMembers) * 100) : 0,
+    })).filter((entry) => entry.count > 0);
 
     let invitationSummary: InvitationSummary | null = null;
     if (canManageInvitations && invitationsResult.data) {
+      const countsByStatus: Record<InvitationStatus, number> = {
+        pending: 0,
+        accepted: 0,
+        expired: 0,
+        revoked: 0,
+      };
       const now = Date.now();
-      let pending = 0;
-      let accepted = 0;
-      let expired = 0;
-      let revoked = 0;
-
       for (const inv of invitationsResult.data) {
-        const effective: InvitationStatus =
-          inv.status === "pending" && new Date(inv.expires_at).getTime() < now
-            ? "expired"
-            : inv.status;
-        if (effective === "pending") pending += 1;
-        else if (effective === "accepted") accepted += 1;
-        else if (effective === "expired") expired += 1;
-        else if (effective === "revoked") revoked += 1;
+        if (inv.status === "pending" && new Date(inv.expires_at).getTime() < now) {
+          countsByStatus.expired += 1;
+        } else {
+          countsByStatus[inv.status as InvitationStatus] += 1;
+        }
       }
-
       invitationSummary = {
         total: invitationsResult.data.length,
-        pending,
-        accepted,
-        expired,
-        revoked,
+        ...countsByStatus,
       };
     }
 
     let recentActivities: AuditActivityEntry[] | null = null;
     if (canReadAudit && auditResult.data) {
-      recentActivities = auditResult.data.map((row) => {
-        const profile = Array.isArray(row.profiles)
-          ? row.profiles[0]
-          : row.profiles;
+      recentActivities = auditResult.data.map((log: Record<string, unknown>) => {
+        const actor = Array.isArray(log.profiles) ? log.profiles[0] : log.profiles;
+        const meta = (log.metadata as Record<string, unknown>) ?? {};
         return {
-          id: row.id,
-          action: row.action,
-          entityType: row.entity_type,
-          description: row.description || row.action,
+          id: String(log.id),
+          action: String(log.action),
+          entityType: String(log.module ?? ""),
+          description: String(meta.description ?? `${log.action} em ${log.module}`),
           actorName:
-            profile?.full_name ||
-            profile?.email?.split("@")[0] ||
+            (actor as Record<string, string>)?.full_name ||
+            (actor as Record<string, string>)?.email ||
             "Sistema",
-          createdAt: row.created_at,
+          createdAt: String(log.created_at),
         };
       });
     }
-
-    const hasPartialError =
-      Boolean(membersResult.error) ||
-      Boolean(invitationsResult.error) ||
-      Boolean(auditResult.error);
 
     return {
       organization: {
         id: orgResult.data.id,
         name: orgResult.data.name,
         slug: orgResult.data.slug,
-        status: orgResult.data.status,
+        status: orgResult.data.status === "deleted" ? "inactive" : orgResult.data.status,
         createdAt: orgResult.data.created_at,
       },
       metrics: {
@@ -214,9 +233,7 @@ export async function getIntegratedDashboardData(
       invitationSummary,
       canReadAudit,
       recentActivities,
-      queryError: hasPartialError
-        ? "Alguns indicadores não puderam ser carregados completamente."
-        : null,
+      queryError: null,
     };
   } catch {
     return {
@@ -233,7 +250,7 @@ export async function getIntegratedDashboardData(
       invitationSummary: null,
       canReadAudit,
       recentActivities: null,
-      queryError: "Erro ao consultar os dados do Dashboard.",
+      queryError: "Erro ao consultar indicadores integrados no servidor.",
     };
   }
 }

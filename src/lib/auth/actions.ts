@@ -297,14 +297,20 @@ export async function registerAndAcceptInvitationAction(input: {
       .single();
 
     if (om?.id) {
-      await admin.from("member_roles").upsert(
-        {
+      const { data: existingRole } = await admin
+        .from("member_roles")
+        .select("id")
+        .eq("organization_member_id", om.id)
+        .eq("role_id", invite.role_id)
+        .maybeSingle();
+
+      if (!existingRole) {
+        await admin.from("member_roles").insert({
           member_type: "organization",
           organization_member_id: om.id,
           role_id: invite.role_id,
-        },
-        { onConflict: "organization_member_id,role_id" }
-      );
+        });
+      }
     }
   } else if (invite.branch_id) {
     const { data: bm } = await admin
@@ -322,14 +328,20 @@ export async function registerAndAcceptInvitationAction(input: {
       .single();
 
     if (bm?.id) {
-      await admin.from("member_roles").upsert(
-        {
+      const { data: existingRole } = await admin
+        .from("member_roles")
+        .select("id")
+        .eq("branch_member_id", bm.id)
+        .eq("role_id", invite.role_id)
+        .maybeSingle();
+
+      if (!existingRole) {
+        await admin.from("member_roles").insert({
           member_type: "branch",
           branch_member_id: bm.id,
           role_id: invite.role_id,
-        },
-        { onConflict: "branch_member_id,role_id" }
-      );
+        });
+      }
     }
   }
 
