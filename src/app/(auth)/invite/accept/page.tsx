@@ -42,10 +42,13 @@ export default async function InviteAcceptPage({
     .update(token.trim())
     .digest("hex");
 
-  const admin = createSupabaseAdminClient();
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const admin = createSupabaseAdminClient() as any;
   const { data: invite } = await admin
-    .from("organization_invitations")
-    .select("id, email, role, status, expires_at, organizations (name)")
+    .from("invitations")
+    .select(
+      "id, email, target_type, status, expires_at, organizations (name), branches (name), roles (code, name)"
+    )
     .eq("token_hash", tokenHash)
     .maybeSingle();
 
@@ -86,6 +89,12 @@ export default async function InviteAcceptPage({
   const org = Array.isArray(invite.organizations)
     ? invite.organizations[0]
     : invite.organizations;
+  const branch = Array.isArray(invite.branches)
+    ? invite.branches[0]
+    : invite.branches;
+  const roleObj = Array.isArray(invite.roles)
+    ? invite.roles[0]
+    : invite.roles;
 
   const supabase = await createSupabaseServerClient();
   const {
@@ -119,8 +128,10 @@ export default async function InviteAcceptPage({
         <InvitedOnboardingCard
           token={token}
           invitedEmail={invite.email}
-          organizationName={org?.name || "Organização"}
-          roleLabel={ROLE_LABELS[invite.role]}
+          organizationName={
+            branch?.name ? `${org?.name || "Organização"} • ${branch.name}` : org?.name || "Organização"
+          }
+          roleLabel={roleObj?.name || ROLE_LABELS[roleObj?.code || ""] || "Membro"}
         />
       )}
     </div>

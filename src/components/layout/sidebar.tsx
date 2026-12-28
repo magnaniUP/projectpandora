@@ -4,6 +4,8 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import { NAV_SECTIONS, PLATFORM_NAME, PLATFORM_TAGLINE } from "@/lib/constants";
+import { AccessScope } from "@/lib/auth/session";
+import { hasGranularPermission, Permission } from "@/lib/permissions";
 import { cn } from "@/lib/utils";
 import { NavIcon } from "./nav-icon";
 
@@ -19,6 +21,9 @@ interface SidebarProps {
     primaryColor?: string;
   };
   canAccessAi?: boolean;
+  activeScope?: AccessScope;
+  effectivePermissions?: string[];
+  isPlatformOwner?: boolean;
 }
 
 export function Sidebar({
@@ -28,6 +33,9 @@ export function Sidebar({
   onCloseMobile,
   branding,
   canAccessAi = false,
+  activeScope = "branch",
+  effectivePermissions = [],
+  isPlatformOwner = false,
 }: SidebarProps) {
   const pathname = usePathname();
 
@@ -135,19 +143,36 @@ export function Sidebar({
           </button>
         </div>
 
-        {/* Navigation Sections */}
+        {/* Navigation Sections (Gerado dinamicamente pelo escopo e permissões RBAC) */}
         <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-6">
-          {NAV_SECTIONS.map((section) => (
-            <div key={section.title}>
-              {(!collapsed || mobileOpen) && (
-                <p className="mb-2 px-3 text-[11px] font-semibold uppercase tracking-wider text-[#E3F2FD]/80">
-                  {section.title}
-                </p>
-              )}
-              <ul className="space-y-1">
-                {section.items
-                  .filter((item) => item.id !== "ai" || canAccessAi)
-                  .map((item) => {
+          {NAV_SECTIONS.map((section) => {
+            const visibleItems = section.items.filter((item) => {
+              if (item.id === "ai" && !canAccessAi && !isPlatformOwner) return false;
+              if (item.scopes && !item.scopes.includes(activeScope)) return false;
+              if (
+                item.permission &&
+                !hasGranularPermission(
+                  effectivePermissions,
+                  item.permission as Permission,
+                  isPlatformOwner
+                )
+              ) {
+                return false;
+              }
+              return true;
+            });
+
+            if (visibleItems.length === 0) return null;
+
+            return (
+              <div key={section.title}>
+                {(!collapsed || mobileOpen) && (
+                  <p className="mb-2 px-3 text-[11px] font-semibold uppercase tracking-wider text-[#E3F2FD]/80">
+                    {section.title}
+                  </p>
+                )}
+                <ul className="space-y-1">
+                  {visibleItems.map((item) => {
                     const active = isActive(item.href);
                   return (
                     <li key={item.id}>
@@ -195,7 +220,8 @@ export function Sidebar({
                 })}
               </ul>
             </div>
-          ))}
+            );
+          })}
         </nav>
 
         {/* Footer Environment Tag */}

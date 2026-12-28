@@ -13,6 +13,9 @@ export type NavIconName =
   | "BookOpen"
   | "BarChart3"
   | "Building2"
+  | "GitBranch"
+  | "ShieldCheck"
+  | "FileText"
   | "Users"
   | "Settings";
 
@@ -22,6 +25,8 @@ export interface NavItem {
   href: string;
   icon: NavIconName;
   badge?: string;
+  permission?: string;
+  scopes?: Array<"platform" | "organization" | "branch">;
 }
 
 export interface NavSection {

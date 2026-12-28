@@ -1,7 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 import { env } from "@/lib/env";
-import { Database } from "@/types/database";
 
 const PUBLIC_ROUTES = [
   "/login",
@@ -35,7 +34,7 @@ async function hasPlatformOwner(): Promise<boolean> {
   try {
     const [ownerRes, settingsRes] = await Promise.all([
       fetch(
-        `${env.supabaseUrl}/rest/v1/profiles?select=id&global_role=eq.platform_owner&limit=1`,
+        `${env.supabaseUrl}/rest/v1/platform_owners?select=id&is_active=eq.true&limit=1`,
         {
           headers: {
             apikey: serviceKey,
@@ -78,11 +77,6 @@ async function hasPlatformOwner(): Promise<boolean> {
   }
 }
 
-/**
- * Atualiza os cookies de sessão via @supabase/ssr e protege rotas privadas.
- * Importante: a autorização continua sendo validada no servidor (Server Components/Actions)
- * e pelo RLS no PostgreSQL.
- */
 export async function updateSession(request: NextRequest) {
   let response = NextResponse.next({ request });
 
@@ -90,7 +84,7 @@ export async function updateSession(request: NextRequest) {
     return response;
   }
 
-  const supabase = createServerClient<Database>(
+  const supabase = createServerClient(
     env.supabaseUrl,
     env.supabaseAnonKey,
     {

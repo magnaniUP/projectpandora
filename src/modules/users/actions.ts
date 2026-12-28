@@ -3,123 +3,61 @@
 import crypto from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { getAuthenticatedContext } from "@/lib/auth/session";
-import { canManageTargetRole, hasPermission } from "@/lib/permissions";
+import { getAuthenticatedContext, hasContextPermission } from "@/lib/auth/session";
 import { recordAuditLog } from "@/lib/audit";
 import { tryGetPublicAppUrl } from "@/lib/env";
-import { OrganizationRole } from "@/types/database";
 
 const INVITE_TTL_DAYS = 7;
 
-async function getActorOrgMembership(organizationId: string, userId: string) {
-  const supabase = await createSupabaseServerClient();
-  const { data } = await supabase
-    .from("organization_members")
-    .select("role, status, organizations (status)")
-    .eq("organization_id", organizationId)
-    .eq("user_id", userId)
-    .eq("status", "active")
-    .maybeSingle();
-
-  if (!data) return null;
-  const org = Array.isArray(data.organizations)
-    ? data.organizations[0]
-    : data.organizations;
-
-  return {
-    role: data.role,
-    orgStatus: org?.status ?? "inactive",
-  };
-}
-
-export async function createInvitationAction(input: {
-  organizationId: string;
+export async function createScopedInvitationAction(input: {
   email: string;
-  role: OrganizationRole;
+  organizationId: string;
+  branchId?: string | null;
+  targetType: "organization_member" | "branch_member";
+  roleId: string;
+  permissionOverrides?: Array<{ permissionCode: string; effect: "allow" | "deny" }>;
 }) {
   const ctx = await getAuthenticatedContext();
-  if (!ctx) {
-    return { ok: false as const, error: "Usuário não autenticado." };
-  }
+  if (!ctx) return { ok: false as const, error: "Usuário não autenticado." };
 
   const email = input.email.trim().toLowerCase();
   if (!email || !email.includes("@")) {
-    return { ok: false as const, error: "Informe um endereço de e-mail válido." };
+    return { ok: false as const, error: "Informe um e-mail válido." };
   }
 
-  const actor = await getActorOrgMembership(input.organizationId, ctx.user.id);
-  if (!actor || !hasPermission(actor.role, "invitations:manage")) {
-    return {
-      ok: false as const,
-      error: "Você não tem permissão para convidar usuários nesta organização.",
-    };
+  if (input.targetType === "branch_member" && !input.branchId) {
+    return { ok: false as const, error: "Selecione a filial para o usuário de filial." };
+  }
+  if (input.targetType === "organization_member" && input.branchId) {
+    return { ok: false as const, error: "Usuário da organização não pode estar vinculado a uma filial." };
   }
 
-  if (actor.orgStatus !== "active") {
-    return {
-      ok: false as const,
-      error: "Não é possível enviar convites para uma organização inativa ou suspensa.",
-    };
+  if (
+    !ctx.user.isPlatformOwner &&
+    !hasContextPermission(ctx, "users.create") &&
+    !hasContextPermission(ctx, "users.manage")
+  ) {
+    return { ok: false as const, error: "Sem permissão para convidar usuários." };
   }
 
-  if (!canManageTargetRole(actor.role, input.role)) {
-    return {
-      ok: false as const,
-      error: "Apenas proprietários (owner) podem convidar outro proprietário.",
-    };
-  }
-
-  const supabase = await createSupabaseServerClient();
-
-  // Evita convite duplicado pendente e válido
-  const { data: existingInvites } = await supabase
-    .from("organization_invitations")
-    .select("id, expires_at")
-    .eq("organization_id", input.organizationId)
-    .ilike("email", email)
-    .eq("status", "pending");
-
-  const hasActivePending = (existingInvites ?? []).some(
-    (inv) => new Date(inv.expires_at).getTime() > Date.now()
-  );
-
-  if (hasActivePending) {
-    return {
-      ok: false as const,
-      error: "Já existe um convite pendente e válido para este e-mail nesta organização.",
-    };
-  }
-
-  // Verifica se o e-mail já é membro ativo na organização
-  const { data: existingMembers } = await supabase
-    .from("organization_members")
-    .select("id, status, profiles!inner(email)")
-    .eq("organization_id", input.organizationId);
-
-  const alreadyMember = (existingMembers ?? []).some((m) => {
-    const profile = Array.isArray(m.profiles) ? m.profiles[0] : m.profiles;
-    return profile?.email?.toLowerCase() === email && m.status === "active";
-  });
-
-  if (alreadyMember) {
-    return {
-      ok: false as const,
-      error: "Este usuário já é membro ativo desta organização.",
-    };
-  }
-
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const supabase = (await createSupabaseServerClient()) as any;
   const rawToken = crypto.randomBytes(32).toString("hex");
   const tokenHash = crypto.createHash("sha256").update(rawToken).digest("hex");
-  const expiresAt = new Date(
-    Date.now() + INVITE_TTL_DAYS * 24 * 60 * 60 * 1000
-  ).toISOString();
+  const expiresAt = new Date(Date.now() + INVITE_TTL_DAYS * 24 * 60 * 60 * 1000).toISOString();
 
   const { data: invitation, error } = await supabase
-    .from("organization_invitations")
+    .from("invitations")
     .insert({
-      organization_id: input.organizationId,
       email,
-      role: input.role,
+      organization_id: input.organizationId,
+      branch_id: input.targetType === "branch_member" ? input.branchId : null,
+      target_type: input.targetType,
+      role_id: input.roleId,
+      permission_overrides: (input.permissionOverrides ?? []).map((o) => ({
+        permission_code: o.permissionCode,
+        effect: o.effect,
+      })),
       token_hash: tokenHash,
       invited_by: ctx.user.id,
       status: "pending",
@@ -129,20 +67,22 @@ export async function createInvitationAction(input: {
     .single();
 
   if (error || !invitation) {
-    return {
-      ok: false as const,
-      error: "Não foi possível registrar o convite.",
-    };
+    return { ok: false as const, error: error?.message || "Não foi possível criar o convite." };
   }
 
   await recordAuditLog({
     organizationId: input.organizationId,
+    branchId: input.branchId ?? null,
     userId: ctx.user.id,
+    actorType: ctx.user.isPlatformOwner
+      ? "platform_owner"
+      : ctx.activeScope === "organization"
+        ? "organization_member"
+        : "branch_member",
     action: "SEND_INVITATION",
-    entityType: "organization_invitation",
+    entityType: "invitations",
     entityId: invitation.id,
-    description: `Convite criado para ${email} com função ${input.role}.`,
-    metadata: { email, role: input.role },
+    newValues: { email, targetType: input.targetType, roleId: input.roleId },
   });
 
   revalidatePath("/users");
@@ -150,357 +90,198 @@ export async function createInvitationAction(input: {
   const appUrl = tryGetPublicAppUrl();
   return {
     ok: true as const,
-    invitePath,
-    inviteUrl: appUrl.ok ? `${appUrl.url}${invitePath}` : null,
-    urlConfigError: appUrl.ok ? null : appUrl.error,
+    invitationId: invitation.id,
+    inviteUrl: appUrl ? `${appUrl}${invitePath}` : invitePath,
   };
 }
 
-export async function resendInvitationAction(invitationId: string) {
+export async function updateScopedMemberStatusAction(input: {
+  memberId: string;
+  memberType: "organization" | "branch";
+  organizationId: string;
+  branchId?: string | null;
+  status: "active" | "suspended";
+}) {
   const ctx = await getAuthenticatedContext();
-  if (!ctx) {
-    return { ok: false as const, error: "Usuário não autenticado." };
-  }
-
-  const supabase = await createSupabaseServerClient();
-  const { data: invite } = await supabase
-    .from("organization_invitations")
-    .select("id, organization_id, email, role, status")
-    .eq("id", invitationId)
-    .maybeSingle();
-
-  if (!invite) {
-    return { ok: false as const, error: "Convite não encontrado ou sem acesso." };
-  }
-
-  const actor = await getActorOrgMembership(invite.organization_id, ctx.user.id);
-  if (!actor || !hasPermission(actor.role, "invitations:manage")) {
-    return { ok: false as const, error: "Permissão insuficiente." };
-  }
-
-  if (actor.orgStatus !== "active") {
-    return {
-      ok: false as const,
-      error: "Organização inativa ou suspensa.",
-    };
-  }
-
-  if (invite.status === "accepted") {
-    return {
-      ok: false as const,
-      error: "Este convite já foi aceito e não pode ser reenviado.",
-    };
-  }
-
-  const rawToken = crypto.randomBytes(32).toString("hex");
-  const tokenHash = crypto.createHash("sha256").update(rawToken).digest("hex");
-  const expiresAt = new Date(
-    Date.now() + INVITE_TTL_DAYS * 24 * 60 * 60 * 1000
-  ).toISOString();
-
-  const { error } = await supabase
-    .from("organization_invitations")
-    .update({
-      token_hash: tokenHash,
-      status: "pending",
-      expires_at: expiresAt,
-    })
-    .eq("id", invite.id);
-
-  if (error) {
-    return { ok: false as const, error: "Não foi possível renovar o convite." };
-  }
-
-  await recordAuditLog({
-    organizationId: invite.organization_id,
-    userId: ctx.user.id,
-    action: "RESEND_INVITATION",
-    entityType: "organization_invitation",
-    entityId: invite.id,
-    description: `Convite renovado para ${invite.email}.`,
-    metadata: { email: invite.email, role: invite.role },
-  });
-
-  revalidatePath("/users");
-  const invitePath = `/invite/accept?token=${rawToken}`;
-  const appUrl = tryGetPublicAppUrl();
-  return {
-    ok: true as const,
-    invitePath,
-    inviteUrl: appUrl.ok ? `${appUrl.url}${invitePath}` : null,
-    urlConfigError: appUrl.ok ? null : appUrl.error,
-  };
-}
-
-export async function revokeInvitationAction(invitationId: string) {
-  const ctx = await getAuthenticatedContext();
-  if (!ctx) {
-    return { ok: false as const, error: "Usuário não autenticado." };
-  }
-
-  const supabase = await createSupabaseServerClient();
-  const { data: invite } = await supabase
-    .from("organization_invitations")
-    .select("id, organization_id, email, status")
-    .eq("id", invitationId)
-    .maybeSingle();
-
-  if (!invite) {
-    return { ok: false as const, error: "Convite não encontrado." };
-  }
-
-  const actor = await getActorOrgMembership(invite.organization_id, ctx.user.id);
-  if (!actor || !hasPermission(actor.role, "invitations:manage")) {
-    return { ok: false as const, error: "Permissão insuficiente." };
-  }
-
-  if (invite.status !== "pending") {
-    return {
-      ok: false as const,
-      error: "Apenas convites pendentes podem ser cancelados.",
-    };
-  }
-
-  const { error } = await supabase
-    .from("organization_invitations")
-    .update({ status: "revoked" })
-    .eq("id", invite.id);
-
-  if (error) {
-    return { ok: false as const, error: "Não foi possível cancelar o convite." };
-  }
-
-  await recordAuditLog({
-    organizationId: invite.organization_id,
-    userId: ctx.user.id,
-    action: "REVOKE_INVITATION",
-    entityType: "organization_invitation",
-    entityId: invite.id,
-    description: `Convite cancelado para ${invite.email}.`,
-    metadata: { email: invite.email },
-  });
-
-  revalidatePath("/users");
-  return { ok: true as const };
-}
-
-export async function updateMemberRoleAction(
-  memberId: string,
-  nextRole: OrganizationRole
-) {
-  const ctx = await getAuthenticatedContext();
-  if (!ctx) {
-    return { ok: false as const, error: "Usuário não autenticado." };
-  }
-
-  const supabase = await createSupabaseServerClient();
-  const { data: target } = await supabase
-    .from("organization_members")
-    .select("id, organization_id, user_id, role, status")
-    .eq("id", memberId)
-    .maybeSingle();
-
-  if (!target) {
-    return { ok: false as const, error: "Membro não encontrado." };
-  }
-
-  if (target.user_id === ctx.user.id) {
-    return {
-      ok: false as const,
-      error: "Você não pode alterar o próprio papel na organização.",
-    };
-  }
-
-  const actor = await getActorOrgMembership(target.organization_id, ctx.user.id);
-  if (!actor || !hasPermission(actor.role, "members:manage")) {
-    return { ok: false as const, error: "Permissão insuficiente." };
-  }
-
-  if (actor.orgStatus !== "active") {
-    return {
-      ok: false as const,
-      error: "Organização inativa ou suspensa não permite alteração de membros.",
-    };
-  }
+  if (!ctx) return { ok: false as const, error: "Sessão inválida." };
 
   if (
-    !canManageTargetRole(actor.role, target.role) ||
-    !canManageTargetRole(actor.role, nextRole)
+    !ctx.user.isPlatformOwner &&
+    !hasContextPermission(ctx, "users.edit") &&
+    !hasContextPermission(ctx, "users.manage")
   ) {
-    return {
-      ok: false as const,
-      error: "Apenas proprietários (owner) podem gerenciar funções de owner.",
-    };
+    return { ok: false as const, error: "Sem permissão para alterar status de usuários." };
   }
 
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const supabase = (await createSupabaseServerClient()) as any;
+  const table = input.memberType === "organization" ? "organization_members" : "branch_members";
+
   const { error } = await supabase
-    .from("organization_members")
-    .update({ role: nextRole })
-    .eq("id", target.id);
+    .from(table)
+    .update({ status: input.status })
+    .eq("id", input.memberId);
 
   if (error) {
-    return {
-      ok: false as const,
-      error: error.message || "Não foi possível alterar a função do membro.",
-    };
+    return { ok: false as const, error: "Não foi possível atualizar o status do usuário." };
   }
 
   await recordAuditLog({
-    organizationId: target.organization_id,
+    organizationId: input.organizationId,
+    branchId: input.branchId ?? null,
     userId: ctx.user.id,
+    actorType: ctx.user.isPlatformOwner
+      ? "platform_owner"
+      : ctx.activeScope === "organization"
+        ? "organization_member"
+        : "branch_member",
+    action: input.status === "suspended" ? "SUSPEND_USER" : "REACTIVATE_USER",
+    entityType: table,
+    entityId: input.memberId,
+    newValues: { status: input.status },
+  });
+
+  revalidatePath("/users");
+  return { ok: true as const };
+}
+
+export async function updateScopedMemberRoleAction(input: {
+  memberId: string;
+  memberType: "organization" | "branch";
+  organizationId: string;
+  branchId?: string | null;
+  roleId: string;
+}) {
+  const ctx = await getAuthenticatedContext();
+  if (!ctx) return { ok: false as const, error: "Sessão inválida." };
+
+  if (!ctx.user.isPlatformOwner && !hasContextPermission(ctx, "users.manage")) {
+    return { ok: false as const, error: "Sem permissão para alterar perfis." };
+  }
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const supabase = (await createSupabaseServerClient()) as any;
+  const fkCol = input.memberType === "organization" ? "organization_member_id" : "branch_member_id";
+
+  await supabase.from("member_roles").delete().eq(fkCol, input.memberId);
+
+  const { error } = await supabase.from("member_roles").insert({
+    member_type: input.memberType,
+    [fkCol]: input.memberId,
+    role_id: input.roleId,
+    assigned_by: ctx.user.id,
+  });
+
+  if (error) {
+    return { ok: false as const, error: error.message || "Não foi possível atualizar o perfil." };
+  }
+
+  await recordAuditLog({
+    organizationId: input.organizationId,
+    branchId: input.branchId ?? null,
+    userId: ctx.user.id,
+    actorType: ctx.user.isPlatformOwner
+      ? "platform_owner"
+      : ctx.activeScope === "organization"
+        ? "organization_member"
+        : "branch_member",
     action: "UPDATE_MEMBER_ROLE",
-    entityType: "organization_member",
-    entityId: target.id,
-    description: `Função alterada de ${target.role} para ${nextRole}.`,
-    metadata: {
-      targetUserId: target.user_id,
-      previousRole: target.role,
-      nextRole,
-    },
+    entityType: "member_roles",
+    entityId: input.memberId,
+    newValues: { roleId: input.roleId },
   });
 
   revalidatePath("/users");
-  revalidatePath(`/users/${target.user_id}`);
-  revalidatePath(`/organizations/${target.organization_id}`);
   return { ok: true as const };
 }
 
-export async function toggleMemberStatusAction(
-  memberId: string,
-  nextStatus: "active" | "suspended"
-) {
+export async function setMemberPermissionOverrideAction(input: {
+  memberId: string;
+  memberType: "organization" | "branch";
+  organizationId: string;
+  branchId?: string | null;
+  permissionId: string;
+  effect: "allow" | "deny" | "inherit";
+}) {
   const ctx = await getAuthenticatedContext();
-  if (!ctx) {
-    return { ok: false as const, error: "Usuário não autenticado." };
+  if (!ctx) return { ok: false as const, error: "Sessão inválida." };
+
+  if (!ctx.user.isPlatformOwner && !hasContextPermission(ctx, "users.manage")) {
+    return { ok: false as const, error: "Sem permissão para configurar permissões individuais." };
   }
 
-  const supabase = await createSupabaseServerClient();
-  const { data: target } = await supabase
-    .from("organization_members")
-    .select("id, organization_id, user_id, role, status")
-    .eq("id", memberId)
-    .maybeSingle();
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const supabase = (await createSupabaseServerClient()) as any;
+  const fkCol = input.memberType === "organization" ? "organization_member_id" : "branch_member_id";
 
-  if (!target) {
-    return { ok: false as const, error: "Membro não encontrado." };
-  }
+  if (input.effect === "inherit") {
+    await supabase
+      .from("member_permission_overrides")
+      .delete()
+      .eq(fkCol, input.memberId)
+      .eq("permission_id", input.permissionId);
+  } else {
+    await supabase
+      .from("member_permission_overrides")
+      .delete()
+      .eq(fkCol, input.memberId)
+      .eq("permission_id", input.permissionId);
 
-  if (target.user_id === ctx.user.id) {
-    return {
-      ok: false as const,
-      error: "Você não pode suspender sua própria associação.",
-    };
-  }
+    const { error } = await supabase.from("member_permission_overrides").insert({
+      member_type: input.memberType,
+      [fkCol]: input.memberId,
+      permission_id: input.permissionId,
+      effect: input.effect,
+      assigned_by: ctx.user.id,
+    });
 
-  const actor = await getActorOrgMembership(target.organization_id, ctx.user.id);
-  if (!actor || !hasPermission(actor.role, "members:manage")) {
-    return { ok: false as const, error: "Permissão insuficiente." };
-  }
-
-  if (actor.orgStatus !== "active") {
-    return {
-      ok: false as const,
-      error: "Organização inativa ou suspensa não permite alteração de membros.",
-    };
-  }
-
-  if (!canManageTargetRole(actor.role, target.role)) {
-    return {
-      ok: false as const,
-      error: "Apenas proprietários (owner) podem alterar o status de outro owner.",
-    };
-  }
-
-  const { error } = await supabase
-    .from("organization_members")
-    .update({ status: nextStatus })
-    .eq("id", target.id);
-
-  if (error) {
-    return {
-      ok: false as const,
-      error: error.message || "Não foi possível atualizar o status do membro.",
-    };
+    if (error) {
+      return { ok: false as const, error: error.message || "Falha ao salvar permissão." };
+    }
   }
 
   await recordAuditLog({
-    organizationId: target.organization_id,
+    organizationId: input.organizationId,
+    branchId: input.branchId ?? null,
     userId: ctx.user.id,
-    action: nextStatus === "active" ? "REACTIVATE_MEMBER" : "SUSPEND_MEMBER",
-    entityType: "organization_member",
-    entityId: target.id,
-    description: `Associação do membro alterada para ${nextStatus}.`,
-    metadata: { targetUserId: target.user_id, status: nextStatus },
+    actorType: ctx.user.isPlatformOwner
+      ? "platform_owner"
+      : ctx.activeScope === "organization"
+        ? "organization_member"
+        : "branch_member",
+    action: "UPDATE_PERMISSION_OVERRIDE",
+    entityType: "member_permission_overrides",
+    entityId: input.memberId,
+    newValues: { permissionId: input.permissionId, effect: input.effect },
   });
 
   revalidatePath("/users");
-  revalidatePath(`/users/${target.user_id}`);
-  revalidatePath(`/organizations/${target.organization_id}`);
   return { ok: true as const };
 }
 
-export async function removeMemberAction(memberId: string) {
+export async function revokeScopedInvitationAction(invitationId: string) {
   const ctx = await getAuthenticatedContext();
-  if (!ctx) {
-    return { ok: false as const, error: "Usuário não autenticado." };
+  if (!ctx) return { ok: false as const, error: "Sessão inválida." };
+
+  if (
+    !ctx.user.isPlatformOwner &&
+    !hasContextPermission(ctx, "users.delete") &&
+    !hasContextPermission(ctx, "users.manage")
+  ) {
+    return { ok: false as const, error: "Sem permissão para revogar convites." };
   }
 
-  const supabase = await createSupabaseServerClient();
-  const { data: target } = await supabase
-    .from("organization_members")
-    .select("id, organization_id, user_id, role")
-    .eq("id", memberId)
-    .maybeSingle();
-
-  if (!target) {
-    return { ok: false as const, error: "Membro não encontrado." };
-  }
-
-  const actor = await getActorOrgMembership(target.organization_id, ctx.user.id);
-  if (!actor || !hasPermission(actor.role, "members:manage")) {
-    return { ok: false as const, error: "Permissão insuficiente." };
-  }
-
-  if (actor.orgStatus !== "active") {
-    return {
-      ok: false as const,
-      error: "Organização inativa ou suspensa não permite remoção de membros.",
-    };
-  }
-
-  if (!canManageTargetRole(actor.role, target.role)) {
-    return {
-      ok: false as const,
-      error: "Apenas proprietários (owner) podem remover outro owner.",
-    };
-  }
-
-  // Remove apenas o vínculo com a organização (preserva auth.users e profiles)
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const supabase = (await createSupabaseServerClient()) as any;
   const { error } = await supabase
-    .from("organization_members")
-    .delete()
-    .eq("id", target.id);
+    .from("invitations")
+    .update({ status: "revoked" })
+    .eq("id", invitationId);
 
   if (error) {
-    return {
-      ok: false as const,
-      error: error.message || "Não foi possível remover o membro da organização.",
-    };
+    return { ok: false as const, error: "Não foi possível revogar o convite." };
   }
 
-  await recordAuditLog({
-    organizationId: target.organization_id,
-    userId: ctx.user.id,
-    action: "REMOVE_MEMBER",
-    entityType: "organization_member",
-    entityId: target.id,
-    description: `Membro removido da organização (identidade global preservada).`,
-    metadata: { removedUserId: target.user_id, previousRole: target.role },
-  });
-
   revalidatePath("/users");
-  revalidatePath(`/users/${target.user_id}`);
-  revalidatePath(`/organizations/${target.organization_id}`);
-  revalidatePath("/", "layout");
   return { ok: true as const };
 }

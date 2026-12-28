@@ -240,8 +240,10 @@ export async function POST(request: Request) {
       userId = createdData.user.id;
     }
 
-    // Garante registro de perfil antes da reivindicação atômica
-    await admin.from("profiles").upsert(
+    // Garante registro de perfil e vínculo exclusivo em platform_owners (sem organização)
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const adminUntyped = admin as unknown as { from: (table: string) => any };
+    await adminUntyped.from("profiles").upsert(
       {
         id: userId,
         email,
@@ -251,27 +253,18 @@ export async function POST(request: Request) {
       { onConflict: "id" }
     );
 
-    // Reivindicação atômica no banco (impede corrida / segundo proprietário)
-    let claimed = false;
-    const { data: claimRows, error: claimErr } = await admin.rpc(
-      "claim_platform_initialization" as never,
-      { p_user_id: userId } as never
-    );
+    const { error: ownerErr } = await adminUntyped
+      .from("platform_owners")
+      .upsert(
+        {
+          user_id: userId,
+          is_active: true,
+          notes: "Platform Owner inicializado via /api/setup",
+        },
+        { onConflict: "user_id" }
+      );
 
-    if (!claimErr && Array.isArray(claimRows) && claimRows[0]) {
-      claimed = Boolean((claimRows[0] as { claimed?: boolean }).claimed);
-    } else if (claimErr) {
-      // Fallback seguro caso migration 0025 ainda não tenha sido aplicada
-      const recheck = await getPlatformSetupStatus();
-      if (!recheck.initialized) {
-        const { error: updErr } = await admin
-          .from("profiles")
-          .update({ is_platform_admin: true, status: "active" })
-          .eq("id", userId);
-        claimed = !updErr;
-      }
-    }
-
+    const claimed = !ownerErr;
     if (!claimed) {
       await admin.auth.admin.deleteUser(userId).catch(() => {});
       return NextResponse.json(
@@ -283,50 +276,23 @@ export async function POST(request: Request) {
       );
     }
 
-    // Garante vínculo administrativo em uma organização inicial caso ainda não exista
-    const { data: existingOrgs } = await admin
-      .from("organizations")
-      .select("id")
-      .limit(1);
+    await adminUntyped.from("platform_settings").upsert(
+      {
+        id: "global",
+        initialized_at: new Date().toISOString(),
+        initialized_by: userId,
+      },
+      { onConflict: "id" }
+    );
 
-    let orgId = existingOrgs?.[0]?.id ?? null;
-    if (!orgId) {
-      const { data: createdOrg } = await admin
-        .from("organizations")
-        .insert({
-          name: "Administração Global",
-          slug: "platform-global",
-          status: "active",
-        })
-        .select("id")
-        .single();
-      orgId = createdOrg?.id ?? null;
-    }
-
-    if (orgId) {
-      await admin.from("organization_members").upsert(
-        {
-          organization_id: orgId,
-          user_id: userId,
-          role: "owner",
-          status: "active",
-        },
-        { onConflict: "organization_id,user_id" }
-      );
-
-      await admin.from("audit_logs").insert({
-        organization_id: orgId,
-        user_id: userId,
-        action: "PLATFORM_INITIALIZED",
-        entity_type: "platform_settings",
-        entity_id: "global",
-        description: `Plataforma inicializada e identidade platform_owner atribuída a ${email}.`,
-        metadata: {
-          globalRole: "platform_owner",
-          requiresEmailConfirmation: requireEmailConfirm && !hasSession,
-        },
-      });
-    }
+    await adminUntyped.from("audit_logs").insert({
+      actor_user_id: userId,
+      actor_type: "platform_owner",
+      action: "PLATFORM_INITIALIZED",
+      module: "platform_settings",
+      resource_id: "global",
+      new_values: { email, requiresEmailConfirmation: requireEmailConfirm && !hasSession },
+    });
 
     if (!requireEmailConfirm) {
       const { data: signInData } = await authClient.auth.signInWithPassword({

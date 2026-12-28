@@ -30,7 +30,13 @@ const ORG_STATUS_LABEL = {
 
 export default async function DashboardPage() {
   const authContext = await getAuthenticatedContext();
-  if (!authContext || !authContext.activeOrganization) {
+  if (!authContext) {
+    redirect("/login");
+  }
+  if (authContext.activeScope === "platform") {
+    redirect("/super-admin");
+  }
+  if (!authContext.activeOrganization) {
     redirect("/login");
   }
 

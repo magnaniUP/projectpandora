@@ -52,14 +52,14 @@ export async function getPlatformSetupStatus(): Promise<PlatformSetupStatus> {
   let initialized = false;
   let initializedAt: string | null = null;
 
-  const { data: ownerByGlobalRole, error: roleErr } = await admin
-    .from("profiles")
+  const { data: ownerRow, error: ownerErr } = await admin
+    .from("platform_owners")
     .select("id")
-    .eq("global_role", "platform_owner")
+    .eq("is_active", true)
     .limit(1)
     .maybeSingle();
 
-  if (!roleErr && ownerByGlobalRole) {
+  if (!ownerErr && ownerRow) {
     initialized = true;
   }
 

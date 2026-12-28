@@ -38,6 +38,9 @@ export function DashboardLayout({
         onCloseMobile={mobileDrawer.close}
         branding={branding}
         canAccessAi={canAccessAi}
+        activeScope={authContext.activeScope}
+        effectivePermissions={authContext.effectivePermissions}
+        isPlatformOwner={authContext.user.isPlatformOwner}
       />
 
       <div

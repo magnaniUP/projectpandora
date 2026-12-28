@@ -1,29 +1,45 @@
 import { redirect } from "next/navigation";
-import { getAuthenticatedContext } from "@/lib/auth/session";
-import {
-  listAuthorizedInvitations,
-  listAuthorizedMembers,
-} from "@/modules/users/queries";
-import { UsersManager } from "@/components/users/users-manager";
+import { getAuthenticatedContext, hasContextPermission } from "@/lib/auth/session";
+import { listRolesAndPermissions, listScopedUsers } from "@/modules/users/queries";
+import { listOrganizations } from "@/modules/organizations/queries";
+import { listAccessibleBranches } from "@/modules/branches/queries";
+import { ScopedUsersManager } from "@/components/users/scoped-users-manager";
+
+export const dynamic = "force-dynamic";
 
 export default async function UsersPage() {
   const ctx = await getAuthenticatedContext();
-  if (!ctx || !ctx.activeOrganization) {
-    redirect("/login");
+  if (!ctx) redirect("/login");
+
+  if (!ctx.user.isPlatformOwner && !hasContextPermission(ctx, "users.view")) {
+    redirect("/dashboard");
   }
 
-  const [members, invitations] = await Promise.all([
-    listAuthorizedMembers(ctx.activeOrganization.id),
-    listAuthorizedInvitations(ctx.activeOrganization.id),
-  ]);
+  const [{ members, invitations }, { roles, permissions }, organizations, branches] =
+    await Promise.all([
+      listScopedUsers(),
+      listRolesAndPermissions(),
+      listOrganizations(),
+      listAccessibleBranches(),
+    ]);
 
   return (
-    <UsersManager
+    <ScopedUsersManager
       members={members}
       invitations={invitations}
-      organizations={[ctx.activeOrganization]}
-      currentUserId={ctx.user.id}
-      activeOrganizationId={ctx.activeOrganization.id}
+      roles={roles}
+      permissions={permissions}
+      organizations={organizations}
+      branches={branches}
+      activeScope={ctx.activeScope}
+      activeOrganizationId={ctx.activeOrganization?.id ?? null}
+      activeBranchId={ctx.activeBranch?.id ?? null}
+      canCreate={
+        ctx.user.isPlatformOwner ||
+        hasContextPermission(ctx, "users.create") ||
+        hasContextPermission(ctx, "users.manage")
+      }
+      canManage={ctx.user.isPlatformOwner || hasContextPermission(ctx, "users.manage")}
     />
   );
 }

@@ -8,6 +8,7 @@ import {
   Building2,
   Check,
   ChevronDown,
+  GitBranch,
   HelpCircle,
   LogOut,
   Menu,
@@ -17,8 +18,8 @@ import {
 } from "lucide-react";
 import { getPageTitle } from "@/lib/constants";
 import { DEMO_NOTIFICATIONS } from "@/lib/mock-data";
-import { AuthenticatedContext } from "@/lib/auth/session";
-import { signOutAction, switchActiveOrganizationAction } from "@/lib/auth/actions";
+import { AccessScope, AuthenticatedContext } from "@/lib/auth/session";
+import { signOutAction, switchActiveScopeAction } from "@/lib/auth/actions";
 import { ROLE_LABELS } from "@/lib/permissions";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
@@ -47,7 +48,22 @@ export function Topbar({
 
   const unreadCount = DEMO_NOTIFICATIONS.filter((n) => n.unread).length;
   const activeOrg = authContext.activeOrganization;
-  const roleLabel = activeOrg ? ROLE_LABELS[activeOrg.role] : "Sem vínculo";
+  const activeBranch = authContext.activeBranch;
+  const roleLabel =
+    authContext.activeScope === "platform"
+      ? "Platform Owner"
+      : activeBranch
+        ? activeBranch.roleName
+        : activeOrg
+          ? activeOrg.roleName || ROLE_LABELS[activeOrg.role]
+          : "Sem vínculo";
+
+  const scopeLabel =
+    authContext.activeScope === "platform"
+      ? "Super Admin"
+      : activeBranch
+        ? `${activeBranch.organizationName} • ${activeBranch.name}`
+        : activeOrg?.name || "Selecionar ambiente";
 
   const closeAllMenus = () => {
     setShowOrgMenu(false);
@@ -55,20 +71,24 @@ export function Topbar({
     setShowProfileMenu(false);
   };
 
-  function handleSelectOrganization(orgId: string) {
+  function handleSelectScope(
+    scope: AccessScope,
+    organizationId?: string,
+    branchId?: string
+  ) {
     setOrgError(null);
-    if (activeOrg?.id === orgId) {
-      setShowOrgMenu(false);
-      return;
-    }
-
     startTransition(async () => {
-      const result = await switchActiveOrganizationAction(orgId);
+      const result = await switchActiveScopeAction({
+        scope,
+        organizationId,
+        branchId,
+      });
       if (!result.ok) {
         setOrgError(result.error);
         return;
       }
       setShowOrgMenu(false);
+      router.push(scope === "platform" ? "/super-admin" : "/dashboard");
       router.refresh();
     });
   }
@@ -113,8 +133,10 @@ export function Topbar({
 
       {/* Right: Org Selector + Actions + User Profile */}
       <div className="flex items-center gap-2 sm:gap-2.5 relative">
-        {/* Organization Selector */}
-        {activeOrg && (
+        {/* Scope / Organization / Branch Selector */}
+        {(authContext.user.isPlatformOwner ||
+          authContext.organizations.length > 0 ||
+          authContext.branches.length > 0) && (
           <div className="relative">
             <button
               type="button"
@@ -125,11 +147,17 @@ export function Topbar({
               }}
               disabled={isPending}
               className="flex items-center gap-2 rounded-xl border border-[#E3EAF2] bg-[#F5F9FF] px-2.5 py-1.5 text-xs font-medium text-[#263445] hover:border-[#64B5F6] hover:bg-[#E3F2FD]/50 transition-colors cursor-pointer"
-              aria-label="Selecionar organização ativa"
+              aria-label="Selecionar ambiente ativo"
             >
-              <Building2 className="h-4 w-4 shrink-0 text-[#2196F3]" />
-              <span className="max-w-[120px] sm:max-w-[160px] truncate font-semibold">
-                {activeOrg.name}
+              {authContext.activeScope === "platform" ? (
+                <ShieldCheck className="h-4 w-4 shrink-0 text-[#1976D2]" />
+              ) : authContext.activeScope === "branch" ? (
+                <GitBranch className="h-4 w-4 shrink-0 text-[#2196F3]" />
+              ) : (
+                <Building2 className="h-4 w-4 shrink-0 text-[#2196F3]" />
+              )}
+              <span className="max-w-[140px] sm:max-w-[200px] truncate font-semibold">
+                {scopeLabel}
               </span>
               <ChevronDown className="h-3.5 w-3.5 text-[#8291A5]" />
             </button>
@@ -137,7 +165,7 @@ export function Topbar({
             {showOrgMenu && (
               <div className="absolute right-0 mt-2 w-72 rounded-xl border border-[#E3EAF2] bg-white p-2.5 shadow-lg z-50">
                 <p className="px-2 pb-2 text-[11px] font-semibold uppercase tracking-wider text-[#8291A5] border-b border-[#E3EAF2]">
-                  Organizações autorizadas
+                  Ambientes autorizados
                 </p>
 
                 {orgError && (
@@ -146,14 +174,42 @@ export function Topbar({
                   </p>
                 )}
 
-                <ul className="mt-2 space-y-1 max-h-60 overflow-y-auto">
+                <ul className="mt-2 space-y-1 max-h-72 overflow-y-auto">
+                  {authContext.user.isPlatformOwner && (
+                    <li>
+                      <button
+                        type="button"
+                        onClick={() => handleSelectScope("platform")}
+                        disabled={isPending}
+                        className={cn(
+                          "flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-xs transition-colors cursor-pointer",
+                          authContext.activeScope === "platform"
+                            ? "bg-[#E3F2FD] text-[#1976D2] font-semibold"
+                            : "text-[#263445] hover:bg-[#F5F9FF]"
+                        )}
+                      >
+                        <div className="min-w-0">
+                          <p className="truncate">Super Admin (Plataforma)</p>
+                          <p className="text-[11px] font-normal text-[#8291A5]">
+                            Acesso global irrestrito
+                          </p>
+                        </div>
+                        {authContext.activeScope === "platform" && (
+                          <Check className="h-4 w-4 shrink-0 text-[#1976D2]" />
+                        )}
+                      </button>
+                    </li>
+                  )}
+
                   {authContext.organizations.map((org) => {
-                    const selected = org.id === activeOrg.id;
+                    const selected =
+                      authContext.activeScope === "organization" &&
+                      activeOrg?.id === org.id;
                     return (
-                      <li key={org.id}>
+                      <li key={`org-${org.id}`}>
                         <button
                           type="button"
-                          onClick={() => handleSelectOrganization(org.id)}
+                          onClick={() => handleSelectScope("organization", org.id)}
                           disabled={isPending}
                           className={cn(
                             "flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-xs transition-colors cursor-pointer",
@@ -165,7 +221,42 @@ export function Topbar({
                           <div className="min-w-0">
                             <p className="truncate">{org.name}</p>
                             <p className="text-[11px] font-normal text-[#8291A5]">
-                              {ROLE_LABELS[org.role]}
+                              Organização • {org.roleName}
+                            </p>
+                          </div>
+                          {selected && (
+                            <Check className="h-4 w-4 shrink-0 text-[#1976D2]" />
+                          )}
+                        </button>
+                      </li>
+                    );
+                  })}
+
+                  {authContext.branches.map((br) => {
+                    const selected =
+                      authContext.activeScope === "branch" &&
+                      activeBranch?.id === br.id;
+                    return (
+                      <li key={`branch-${br.id}`}>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleSelectScope("branch", br.organizationId, br.id)
+                          }
+                          disabled={isPending}
+                          className={cn(
+                            "flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-xs transition-colors cursor-pointer",
+                            selected
+                              ? "bg-[#E3F2FD] text-[#1976D2] font-semibold"
+                              : "text-[#263445] hover:bg-[#F5F9FF]"
+                          )}
+                        >
+                          <div className="min-w-0">
+                            <p className="truncate">
+                              {br.organizationName} • {br.name}
+                            </p>
+                            <p className="text-[11px] font-normal text-[#8291A5]">
+                              Filial • {br.roleName}
                             </p>
                           </div>
                           {selected && (

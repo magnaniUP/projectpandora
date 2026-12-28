@@ -3,19 +3,24 @@ import { createSupabaseAdminClient, createSupabaseServerClient } from "@/lib/sup
 import { Json } from "@/types/database";
 
 export interface AuditLogInput {
-  organizationId: string;
+  organizationId?: string | null;
+  branchId?: string | null;
   userId: string;
+  actorType?: "platform_owner" | "organization_member" | "branch_member" | "system";
   action: string;
   entityType: string;
   entityId?: string | null;
-  description: string;
+  description?: string;
+  oldValues?: Record<string, Json | undefined> | null;
+  newValues?: Record<string, Json | undefined> | null;
+  ipAddress?: string | null;
   metadata?: Record<string, Json | undefined>;
 }
 
 const SENSITIVE_KEY_PATTERN = /(password|passwd|secret|token|apikey|api_key|credential|authorization|cookie|private_key)/i;
 
 function sanitizeMetadataObject(
-  input?: Record<string, Json | undefined>
+  input?: Record<string, Json | undefined> | null
 ): Record<string, Json> {
   const sanitized: Record<string, Json> = {};
   if (!input) return sanitized;
@@ -32,21 +37,25 @@ function sanitizeMetadataObject(
   return sanitized;
 }
 
-/**
- * Registra eventos administrativos na tabela audit_logs respeitando as políticas RLS.
- * Nunca armazena senhas, tokens brutos ou credenciais.
- */
 export async function recordAuditLog(input: AuditLogInput): Promise<void> {
-  const supabase = await createSupabaseServerClient();
-  const sanitizedMetadata = sanitizeMetadataObject(input.metadata);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const supabase = (await createSupabaseServerClient()) as any;
+  const sanitizedMetadata = sanitizeMetadataObject({
+    ...(input.metadata ?? {}),
+    ...(input.description ? { description: input.description } : {}),
+  });
 
   const { error } = await supabase.from("audit_logs").insert({
-    organization_id: input.organizationId,
-    user_id: input.userId,
+    actor_user_id: input.userId,
+    actor_type: input.actorType ?? "system",
+    organization_id: input.organizationId ?? null,
+    branch_id: input.branchId ?? null,
     action: input.action,
-    entity_type: input.entityType,
-    entity_id: input.entityId ?? null,
-    description: input.description,
+    module: input.entityType,
+    resource_id: input.entityId ?? null,
+    old_values: input.oldValues ? sanitizeMetadataObject(input.oldValues) : null,
+    new_values: input.newValues ? sanitizeMetadataObject(input.newValues) : null,
+    ip_address: input.ipAddress ?? null,
     metadata: sanitizedMetadata,
   });
 
@@ -57,6 +66,7 @@ export async function recordAuditLog(input: AuditLogInput): Promise<void> {
 
 export async function recordSecurityEvent(input: {
   organizationId?: string | null;
+  branchId?: string | null;
   userId?: string | null;
   action: string;
   entityType: string;
@@ -76,21 +86,12 @@ export async function recordSecurityEvent(input: {
   metadata?: Record<string, Json | undefined>;
 }): Promise<void> {
   try {
-    const admin = createSupabaseAdminClient();
-    let orgId = input.organizationId ?? null;
-    if (!orgId) {
-      const { data: firstOrg } = await admin
-        .from("organizations")
-        .select("id")
-        .limit(1)
-        .maybeSingle();
-      orgId = firstOrg?.id ?? null;
-    }
-    if (!orgId) return;
-
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const admin = createSupabaseAdminClient() as any;
     const correlationId = crypto.randomUUID();
     const sanitized = sanitizeMetadataObject({
       ...(input.metadata ?? {}),
+      description: input.description,
       severity: input.severity,
       category: input.category,
       result: input.result,
@@ -99,15 +100,16 @@ export async function recordSecurityEvent(input: {
     });
 
     await admin.from("audit_logs").insert({
-      organization_id: orgId,
-      user_id: input.userId ?? null,
+      actor_user_id: input.userId ?? null,
+      actor_type: "system",
+      organization_id: input.organizationId ?? null,
+      branch_id: input.branchId ?? null,
       action: input.action,
-      entity_type: input.entityType,
-      entity_id: input.entityId ?? null,
-      description: input.description,
+      module: input.entityType,
+      resource_id: input.entityId ?? null,
       metadata: sanitized,
     });
   } catch {
-    // Nunca interrompe o fluxo principal caso o log de segurança falhe
+    // Nunca interrompe o fluxo principal
   }
 }
