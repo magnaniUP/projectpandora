@@ -87,11 +87,11 @@ export async function createScopedInvitationAction(input: {
 
   revalidatePath("/users");
   const invitePath = `/invite/accept?token=${rawToken}`;
-  const appUrl = tryGetPublicAppUrl();
+  const appUrlRes = tryGetPublicAppUrl();
   return {
     ok: true as const,
     invitationId: invitation.id,
-    inviteUrl: appUrl ? `${appUrl}${invitePath}` : invitePath,
+    inviteUrl: appUrlRes.ok ? `${appUrlRes.url}${invitePath}` : invitePath,
   };
 }
 

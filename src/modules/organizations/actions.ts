@@ -117,9 +117,9 @@ export async function createOrganizationAction(payload: OrganizationFormPayload)
         expires_at: expiresAt,
       });
 
-      const appUrl = tryGetPublicAppUrl();
+      const appUrlRes = tryGetPublicAppUrl();
       const invitePath = `/invite/accept?token=${rawToken}`;
-      inviteUrl = appUrl ? `${appUrl}${invitePath}` : invitePath;
+      inviteUrl = appUrlRes.ok ? `${appUrlRes.url}${invitePath}` : invitePath;
     }
   }
 
