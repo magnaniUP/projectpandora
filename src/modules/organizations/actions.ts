@@ -217,7 +217,7 @@ export async function softDeleteOrganizationAction(id: string) {
   const supabase = (await createSupabaseServerClient()) as any;
   const { error } = await supabase
     .from("organizations")
-    .update({ status: "deleted", deleted_at: new Date().toISOString() })
+    .delete()
     .eq("id", id);
 
   if (error) {
@@ -225,7 +225,7 @@ export async function softDeleteOrganizationAction(id: string) {
   }
 
   await recordAuditLog({
-    organizationId: id,
+    organizationId: null,
     userId: ctx.user.id,
     actorType: "platform_owner",
     action: "DELETE_ORGANIZATION",

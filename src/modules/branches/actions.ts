@@ -150,7 +150,7 @@ export async function softDeleteBranchAction(input: {
   const supabase = (await createSupabaseServerClient()) as any;
   const { error } = await supabase
     .from("branches")
-    .update({ status: "deleted", deleted_at: new Date().toISOString() })
+    .delete()
     .eq("id", input.branchId)
     .eq("organization_id", input.organizationId);
 
@@ -160,7 +160,7 @@ export async function softDeleteBranchAction(input: {
 
   await recordAuditLog({
     organizationId: input.organizationId,
-    branchId: input.branchId,
+    branchId: null,
     userId: ctx.user.id,
     actorType: ctx.user.isPlatformOwner ? "platform_owner" : "organization_member",
     action: "DELETE_BRANCH",
