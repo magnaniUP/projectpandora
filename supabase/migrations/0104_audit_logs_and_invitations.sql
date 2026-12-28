@@ -158,6 +158,7 @@ LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public
 AS $$
+#variable_conflict use_column
 DECLARE
   v_uid UUID := auth.uid();
   v_email TEXT := lower(COALESCE(auth.jwt() ->> 'email', ''));
@@ -206,7 +207,7 @@ BEGIN
   IF v_invite.target_type = 'organization_member' THEN
     INSERT INTO public.organization_members (organization_id, user_id, status, invited_by)
     VALUES (v_invite.organization_id, v_uid, 'active', v_invite.invited_by)
-    ON CONFLICT (organization_id, user_id) DO UPDATE
+    ON CONFLICT ON CONSTRAINT uq_organization_members_org_user DO UPDATE
       SET status = 'active'
     RETURNING id INTO v_org_member_id;
 
@@ -228,7 +229,7 @@ BEGIN
   ELSE
     INSERT INTO public.branch_members (organization_id, branch_id, user_id, status, invited_by)
     VALUES (v_invite.organization_id, v_invite.branch_id, v_uid, 'active', v_invite.invited_by)
-    ON CONFLICT (branch_id, user_id) DO UPDATE
+    ON CONFLICT ON CONSTRAINT uq_branch_members_branch_user DO UPDATE
       SET status = 'active'
     RETURNING id INTO v_branch_member_id;
 
