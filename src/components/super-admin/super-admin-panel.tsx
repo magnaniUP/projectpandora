@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import {
   Building2,
   GitBranch,
+  LogIn,
   PauseCircle,
   PlayCircle,
   Plus,
@@ -22,6 +23,7 @@ import {
   softDeleteOrganizationAction,
   updateOrganizationAction,
 } from "@/modules/organizations/actions";
+import { switchActiveScopeAction } from "@/lib/auth/actions";
 
 interface SuperAdminPanelProps {
   organizations: OrganizationSummary[];
@@ -92,6 +94,22 @@ export function SuperAdminPanel({
         return;
       }
       setFeedback({ type: "ok", text: "Organização removida." });
+      router.refresh();
+    });
+  }
+
+  function handleAccessOrg(orgId: string) {
+    setFeedback(null);
+    startTransition(async () => {
+      const res = await switchActiveScopeAction({
+        scope: "organization",
+        organizationId: orgId,
+      });
+      if (!res.ok) {
+        setFeedback({ type: "err", text: res.error });
+        return;
+      }
+      router.push("/dashboard");
       router.refresh();
     });
   }
@@ -250,6 +268,16 @@ export function SuperAdminPanel({
                     </td>
                     <td className="py-3 text-right">
                       <div className="inline-flex items-center gap-1.5">
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={isPending}
+                          onClick={() => handleAccessOrg(org.id)}
+                          title="Acessar organização"
+                        >
+                          <LogIn className="mr-1 h-3.5 w-3.5 text-[#1976D2]" />
+                          Acessar
+                        </Button>
                         <Button
                           size="sm"
                           variant="outline"

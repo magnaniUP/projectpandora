@@ -179,7 +179,27 @@ export async function getAuthenticatedContext(): Promise<AuthenticatedContext | 
   const isPlatformOwner = Boolean(ownerRow?.is_active);
 
   const organizations: AuthenticatedOrganization[] = [];
-  if (Array.isArray(orgMemberships)) {
+  if (isPlatformOwner) {
+    const { data: allOrgs } = await sb
+      .from("organizations")
+      .select("id, name, slug, status, deleted_at")
+      .is("deleted_at", null)
+      .order("name", { ascending: true });
+
+    if (Array.isArray(allOrgs)) {
+      for (const org of allOrgs) {
+        organizations.push({
+          id: org.id,
+          name: org.name,
+          slug: org.slug,
+          role: "owner",
+          roleCode: "platform_owner",
+          roleName: "Platform Owner (Suporte)",
+          permissions: ["*"],
+        });
+      }
+    }
+  } else if (Array.isArray(orgMemberships)) {
     for (const item of orgMemberships) {
       const org = Array.isArray(item.organizations)
         ? item.organizations[0]

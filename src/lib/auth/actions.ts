@@ -61,6 +61,32 @@ export async function switchActiveScopeAction(input: {
   }
 
   if (input.scope === "organization" && input.organizationId) {
+    const { data: owner } = await sb
+      .from("platform_owners")
+      .select("id")
+      .eq("user_id", user.id)
+      .eq("is_active", true)
+      .maybeSingle();
+
+    if (owner) {
+      const { data: orgRow } = await sb
+        .from("organizations")
+        .select("id, deleted_at")
+        .eq("id", input.organizationId)
+        .is("deleted_at", null)
+        .maybeSingle();
+
+      if (!orgRow) {
+        return { ok: false as const, error: "Organização não encontrada." };
+      }
+
+      cookieStore.set(ACTIVE_SCOPE_COOKIE_NAME, "organization", cookieOpts);
+      cookieStore.set(ACTIVE_ORG_COOKIE_NAME, input.organizationId, cookieOpts);
+      cookieStore.delete(ACTIVE_BRANCH_COOKIE_NAME);
+      revalidatePath("/", "layout");
+      return { ok: true as const };
+    }
+
     const { data: membership } = await sb
       .from("organization_members")
       .select("organization_id, organizations!inner(id, status, deleted_at)")
@@ -88,6 +114,32 @@ export async function switchActiveScopeAction(input: {
   }
 
   if (input.scope === "branch" && input.branchId) {
+    const { data: owner } = await sb
+      .from("platform_owners")
+      .select("id")
+      .eq("user_id", user.id)
+      .eq("is_active", true)
+      .maybeSingle();
+
+    if (owner) {
+      const { data: brRow } = await sb
+        .from("branches")
+        .select("id, organization_id, deleted_at")
+        .eq("id", input.branchId)
+        .is("deleted_at", null)
+        .maybeSingle();
+
+      if (!brRow) {
+        return { ok: false as const, error: "Filial não encontrada." };
+      }
+
+      cookieStore.set(ACTIVE_SCOPE_COOKIE_NAME, "branch", cookieOpts);
+      cookieStore.set(ACTIVE_ORG_COOKIE_NAME, brRow.organization_id, cookieOpts);
+      cookieStore.set(ACTIVE_BRANCH_COOKIE_NAME, input.branchId, cookieOpts);
+      revalidatePath("/", "layout");
+      return { ok: true as const };
+    }
+
     const { data: bm } = await sb
       .from("branch_members")
       .select(
